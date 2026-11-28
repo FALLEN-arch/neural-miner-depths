@@ -4,14 +4,23 @@ A terminal idle mining game built with [Rich](https://github.com/Textualize/rich
 
 Dig deeper, collect ore, buy upgrades, find artifacts, and prestige — all in your terminal. Pure single-player: no network, no crypto, no accounts.
 
+## Features
+
+- **Mining** — manual and automatic block production with diminishing remainders
+- **Upgrades** — drill power, auto-mining, and credit multipliers
+- **Prestige** — reset for prestige points and permanent bonuses
+- **Achievements** — unlock milestones for credit rewards
+- **Artifacts** — find and collect items that boost production
+- **Responsive TUI** — Rich-based interface with ASCII fallback and themes
+
 ## Requirements
 
 - Python **3.9+**
-- [`rich`](https://pypi.org/project/rich/) — the only runtime dependency
+- [`rich`](https://pypi.org/project/rich/) — the only runtime dependency (declared in `pyproject.toml`)
 
 ## Installation
 
-Neural Miner declares `rich>=10.0` as its only runtime dependency in `pyproject.toml`, so install the project itself with `pip` rather than installing dependencies manually. The recommended approach is a virtual environment.
+The recommended approach is a virtual environment. `rich` is installed automatically as a declared dependency — no manual `pip install rich` needed.
 
 From the repository directory:
 
@@ -40,9 +49,7 @@ python -m neural_miner
 > python -m neural_miner
 > ```
 
-### Platform package managers
-
-**Debian / Ubuntu**
+### Debian / Ubuntu
 
 ```sh
 sudo apt update
@@ -55,7 +62,7 @@ python -m pip install .
 python -m neural_miner
 ```
 
-**Arch Linux**
+### Arch Linux
 
 ```sh
 sudo pacman -S python python-pip git
@@ -67,7 +74,7 @@ python -m pip install .
 python -m neural_miner
 ```
 
-**Fedora**
+### Fedora
 
 ```sh
 sudo dnf install python3 python3-pip git
@@ -79,7 +86,7 @@ python -m pip install .
 python -m neural_miner
 ```
 
-**macOS** (Homebrew)
+### macOS (Homebrew)
 
 ```sh
 brew install python git
@@ -91,7 +98,7 @@ python -m pip install .
 python -m neural_miner
 ```
 
-**Termux** (Android)
+### Termux (Android)
 
 ```sh
 pkg update
@@ -111,8 +118,6 @@ python -m neural_miner       # package module form
 python -m neural_miner.cli   # CLI entry point
 neural-miner                  # installed script (after `pip install -e .`)
 ```
-
-### Options
 
 | Flag | Effect |
 |------|--------|
@@ -136,7 +141,7 @@ Color is auto-detected from your terminal. Set `NO_COLOR` to disable color.
 
 ## Save
 
-Progress is stored at `~/.neural_miner_save.json`. Saves are written atomically (temp file + rename) so a crash mid-write never corrupts progress. A corrupt save is moved aside to `.corrupt` and a fresh game starts. Use `--reset` to begin a new game while keeping a timestamped backup.
+Progress is stored at `~/.neural_miner_save.json`. Saves are written atomically (temp file + rename), so a crash mid-write never corrupts progress. A corrupt save is moved aside to `.corrupt` and a fresh game starts. Use `--reset` to begin a new game while keeping a timestamped backup.
 
 ## Development
 
@@ -154,7 +159,7 @@ pip install -e ".[dev]"
 pytest
 ```
 
-The package layout:
+### Package layout
 
 ```
 neural-miner-depths/
