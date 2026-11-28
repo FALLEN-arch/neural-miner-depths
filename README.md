@@ -11,24 +11,34 @@ Dig deeper, collect ore, buy upgrades, find artifacts, and prestige — all in y
 
 ## Installation
 
-The recommended approach is a virtual environment:
+Neural Miner declares `rich>=10.0` as its only runtime dependency in `pyproject.toml`, so install the project itself with `pip` rather than installing dependencies manually. The recommended approach is a virtual environment.
+
+From the repository directory:
 
 ```sh
 python3 -m venv .venv
 source .venv/bin/activate
-pip install rich
-pip install -e .
-neural-miner
+python -m pip install .
+python -m neural_miner
 ```
 
-Or run directly from source without installing:
+Or clone first, then install:
 
 ```sh
 git clone https://github.com/FALLEN-arch/neural-miner-depths.git neural-miner-depths
 cd neural-miner-depths
-pip install rich
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install .
 python -m neural_miner
 ```
+
+> **Reactivating the virtual environment:** After closing your terminal, reactivate `.venv` before launching again:
+>
+> ```sh
+> source .venv/bin/activate
+> python -m neural_miner
+> ```
 
 ### Platform package managers
 
@@ -36,20 +46,24 @@ python -m neural_miner
 
 ```sh
 sudo apt update
-sudo apt install python3 python3-pip git
-pip3 install rich
+sudo apt install python3 python3-pip python3-venv git
 git clone https://github.com/FALLEN-arch/neural-miner-depths.git neural-miner-depths
 cd neural-miner-depths
-python3 -m neural_miner
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install .
+python -m neural_miner
 ```
 
 **Arch Linux**
 
 ```sh
 sudo pacman -S python python-pip git
-pip install rich
 git clone https://github.com/FALLEN-arch/neural-miner-depths.git neural-miner-depths
 cd neural-miner-depths
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install .
 python -m neural_miner
 ```
 
@@ -57,20 +71,24 @@ python -m neural_miner
 
 ```sh
 sudo dnf install python3 python3-pip git
-pip3 install rich
 git clone https://github.com/FALLEN-arch/neural-miner-depths.git neural-miner-depths
 cd neural-miner-depths
-python3 -m neural_miner
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install .
+python -m neural_miner
 ```
 
 **macOS** (Homebrew)
 
 ```sh
 brew install python git
-pip3 install rich
 git clone https://github.com/FALLEN-arch/neural-miner-depths.git neural-miner-depths
 cd neural-miner-depths
-python3 -m neural_miner
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install .
+python -m neural_miner
 ```
 
 **Termux** (Android)
@@ -78,9 +96,11 @@ python3 -m neural_miner
 ```sh
 pkg update
 pkg install python git
-pip install rich
 git clone https://github.com/FALLEN-arch/neural-miner-depths.git neural-miner-depths
 cd neural-miner-depths
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install .
 python -m neural_miner
 ```
 
