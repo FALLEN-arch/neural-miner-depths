@@ -7,6 +7,7 @@ Pure single-player — no network, no crypto, just fun
 
 import argparse
 import atexit
+import math
 import os
 import queue
 import random
@@ -18,7 +19,8 @@ import threading
 import time
 import tty
 from collections import deque
-from datetime import datetime, timedelta
+from datetime import datetime
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from rich import box
@@ -30,6 +32,11 @@ from rich.panel import Panel
 from rich.style import Style
 from rich.table import Table
 from rich.text import Text
+
+# Make the sibling package importable however the script is launched.
+_HERE = os.path.dirname(os.path.abspath(__file__))
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
 
 from neural_miner.core import (
     ACHIEVEMENTS, ARTIFACTS, CONFIG, ORES, PRESTIGE_UPGRADES, SAVE_PATH,
@@ -89,12 +96,42 @@ P = {
 }
 
 
-ASCII_MODE = os.environ.get("NEURAL_MINER_ASCII", "").lower() in ("1", "true", "yes", "on")
+BASE_PALETTE = P.copy()
+THEME_OVERRIDES = {
+    "tokyo-night": {},
+    "high-contrast": {
+        "bg": "#000000", "sel": "#303030", "dim": "#a0a0a0", "text": "#ffffff",
+        "cyan": "#00ffff", "blue": "#5fafff", "purple": "#ff87ff",
+        "green": "#00ff00", "yellow": "#ffff00", "red": "#ff5f5f",
+        "orange": "#ffaf00", "rock": "#080808",
+    },
+}
+THEME_LABELS = {"tokyo-night": "Tokyo Night", "high-contrast": "High Contrast"}
+AUTOSAVE_INTERVALS = (0, 10, 30, 60, 300)
+SCREENS = {
+    "1": "main", "2": "upgrades", "3": "prestige",
+    "4": "achievements", "5": "stats", "6": "settings",
+}
+SCREEN_LABELS = {
+    "main": "Mine", "upgrades": "Upgrades", "prestige": "Prestige",
+    "achievements": "Achievements", "stats": "Stats", "settings": "Settings",
+}
+
+
+def apply_theme(theme: str) -> None:
+    """Extend the original palette without replacing its default appearance."""
+    P.update(BASE_PALETTE)
+    P.update(THEME_OVERRIDES.get(theme, {}))
+
+
+ASCII_OVERRIDE = os.environ.get("NEURAL_MINER_ASCII", "").lower() in ("1", "true", "yes", "on")
+ASCII_MODE = ASCII_OVERRIDE
 ASCII_GLYPHS = str.maketrans({
     "█": "#", "▀": "=", "░": ":", "◆": "*", "◇": ".", "◈": "*",
     "·": ".", "┈": "-", "│": "|", "┃": "|", "▐": "[", "▌": "]",
     "╲": "\\", "╱": "/", "▼": "v", "◂": "<", "▸": ">", "✦": "*",
     "★": "*", "✓": "+", "○": "o", "↑": "^", "↓": "v", "…": "~", "—": "-",
+    "←": "<", "→": ">", "⛏": "M",
 })
 
 
@@ -145,8 +182,9 @@ PARTIAL = " ▏▎▍▌▋▊▉"
 SPARK = "▁▂▃▄▅▆▇█"
 
 
-def bar(frac: float, width: int, c1: str = P["cyan"], c2: str = P["purple"], track: str = P["sel"]) -> Text:
+def bar(frac: float, width: int, c1: Optional[str] = None, c2: Optional[str] = None, track: Optional[str] = None) -> Text:
     """Smooth gradient progress bar with 1/8-cell precision."""
+    c1, c2, track = c1 or P["cyan"], c2 or P["purple"], track or P["sel"]
     frac = max(0.0, min(1.0, frac))
     width = max(1, width)
     total = frac * width
@@ -211,8 +249,9 @@ def crop_tables(renderable):
     return renderable
 
 
-def card(body, title=None, color: str = P["dim"], subtitle=None) -> Panel:
+def card(body, title=None, color: Optional[str] = None, subtitle=None) -> Panel:
     """btop-style rounded panel: title on the top-left border, dimmed border."""
+    color = color or P["dim"]
     body = crop_tables(body)
     return Panel(
         body,
@@ -284,7 +323,7 @@ class MinerGame:
         self._size = self.console.size
         self.state = GameState()
         self.running = True
-        self.current_screen = "main"  # main, upgrades, prestige, achievements, settings
+        self.current_screen = "main"  # main, upgrades, prestige, achievements, stats, settings
         self.selected_index = 0
         self.messages: List[str] = []
         self.particles: List[Dict] = []
@@ -299,12 +338,27 @@ class MinerGame:
         self._geom = (40, 10)
         self._resized = False
         self.offline_summary = None
+        self.offline_summary_visible = False
+        self.toast = None
+        self.toast_queue = deque()
+        self._last_autosave = time.monotonic()
         self._terminal_fd: Optional[int] = None
         self._old_term = None
         self._previous_winch = None
 
-        # Load save
+        # Load save and preferences. CLI/environment ASCII always wins at launch.
         self.load_game()
+        settings = self.state.settings
+        if settings.get("theme") not in THEME_OVERRIDES:
+            settings["theme"] = "tokyo-night"
+        apply_theme(settings["theme"])
+        if ascii_mode is None and not ASCII_OVERRIDE:
+            ASCII_MODE = settings.get("ascii") is True
+        self._ascii_locked = bool(ascii_mode) or ASCII_OVERRIDE
+        try:
+            settings["autosave_interval"] = max(0, int(settings["autosave_interval"]))
+        except (KeyError, TypeError, ValueError, OverflowError):
+            settings["autosave_interval"] = 30
 
         # Apply offline progress
         self.apply_offline_progress()
@@ -354,6 +408,7 @@ class MinerGame:
             prev_max = self.state.max_depth
             self.offline_summary = self.state.advance_auto(seconds, offline=True)
             self.offline_summary["elapsed"] = elapsed
+            self.offline_summary_visible = True
             self._after_production(prev_max, self.offline_summary)
             self.add_message(
                 f"[green]Welcome back! {self.offline_summary['blocks']:,} real blocks mined, "
@@ -367,6 +422,29 @@ class MinerGame:
         if len(self.messages) > 50:
             self.messages = self.messages[-50:]
 
+    def queue_toast(self, text: str, duration: float = 5.0):
+        self.toast_queue.append({"text": text, "duration": duration})
+
+    def current_toast(self):
+        """Return one transient achievement toast, advancing the queue on expiry."""
+        if self.offline_summary_visible:
+            return None
+        now = time.monotonic()
+        while self.toast is None or now >= self.toast["expires"]:
+            if not self.toast_queue:
+                self.toast = None
+                return None
+            self.toast = self.toast_queue.popleft()
+            self.toast["expires"] = now + self.toast["duration"]
+        return self.toast
+
+    def _maybe_autosave(self):
+        interval = self.state.settings.get("autosave_interval", 30)
+        now = time.monotonic()
+        if interval > 0 and now - self._last_autosave >= interval:
+            self._last_autosave = now
+            self.save_game()
+
     def save_game(self):
         self.state.playtime += time.time() - self.state.session_start
         self.state.session_start = time.time()
@@ -374,6 +452,7 @@ class MinerGame:
             save_state(self.state, SAVE_PATH)
         except Exception as e:
             self.add_message(f"[red]Save failed: {e}[/]")
+        self._last_autosave = time.monotonic()
 
     def load_game(self):
         self.state, status = load_state(SAVE_PATH)
@@ -450,6 +529,13 @@ class MinerGame:
             item("pow", f"{self.format_number(st.hash_power)} H/s", P["yellow"])
             item("eff", f"{st.efficiency:.2f}x", P["orange"])
         right.rstrip()
+        toast = self.current_toast()
+        if toast:
+            right = Text(
+                f"{glyph('★', '*')} Achievement: {toast['text']}",
+                style=f"bold {P['yellow']}", no_wrap=True,
+                overflow="crop" if ASCII_MODE else "ellipsis",
+            )
 
         g = Table.grid(expand=True)
         g.add_column(ratio=1, no_wrap=True)
@@ -458,24 +544,35 @@ class MinerGame:
         crop_tables(g)
         if compact:
             return g
-        return Panel(g, box=box.ASCII if ASCII_MODE else box.ROUNDED, border_style=mix(P["cyan"], P["bg"], 0.55), padding=(0, 1))
+        return Panel(
+            g,
+            title=Text(" Achievement unlocked ", f"bold {P['yellow']}") if toast else None,
+            box=box.ASCII if ASCII_MODE else box.ROUNDED,
+            border_style=P["yellow"] if toast else mix(P["cyan"], P["bg"], 0.55),
+            padding=(0, 1),
+        )
 
     def render_footer(self, compact: bool = False):
-        tabs = [("1", "Mine", "main"), ("2", "Upgrades", "upgrades"), ("3", "Prestige", "prestige"),
-                ("4", "Achievements", "achievements"), ("5", "Stats", "stats")]
+        tabs = [(key, SCREEN_LABELS[screen], screen) for key, screen in SCREENS.items()]
         if compact:
-            labels = {"main": "Mine", "upgrades": "Up", "prestige": "Prest", "achievements": "Ach", "stats": "Stats"}
+            labels = {"main": "Mine", "upgrades": "Up", "prestige": "Prest",
+                      "achievements": "Ach", "stats": "Stats", "settings": "Set"}
+            tiny = self.console.size.width < 50
+            if tiny:
+                labels = {"main": "M", "upgrades": "U", "prestige": "P",
+                          "achievements": "A", "stats": "S", "settings": "Cfg"}
             text = Text(no_wrap=True, overflow="crop" if ASCII_MODE else "ellipsis")
             for i, (k, name, scr) in enumerate(tabs):
                 if i:
-                    text.append(glyph(" · ", " | "), P["dim"])
+                    text.append(" " if tiny else glyph(" · ", " | "), P["dim"])
                 style = Style(color=P["bg"], bgcolor=P["cyan"], bold=True) if scr == self.current_screen else P["dim"]
-                text.append(f"{k} {labels[scr]}", style)
+                text.append(f"{k}{labels[scr]}" if tiny else f"{k} {labels[scr]}", style)
             return Group(text, Text({
                 "main": "Enter mine | s save | q quit",
                 "upgrades": "b buy | s save | q quit",
                 "prestige": "b buy | p prestige | s save | q quit",
-            }.get(self.current_screen, "1-5 panels | s save | q quit"), style=P["dim"], no_wrap=True, overflow="crop" if ASCII_MODE else "ellipsis"))
+                "settings": "enter change | s save | q quit",
+            }.get(self.current_screen, "1-6 panels | s save | q quit"), style=P["dim"], no_wrap=True, overflow="crop" if ASCII_MODE else "ellipsis"))
         left = Text(no_wrap=True)
         left.append(" ")
         for k, name, scr in tabs:
@@ -489,6 +586,7 @@ class MinerGame:
             "main": "enter/space mine · tab next",
             "upgrades": "j/k select · enter/b buy",
             "prestige": "j/k select · enter/b buy · p prestige",
+            "settings": "j/k select · enter/←→ change",
         }.get(self.current_screen, "")
         separator = glyph("  ·  ", "  |  ")
         right = ascii_text(Text(f"{hint}{separator if hint else ''}s save · q quit ", style=P["dim"], no_wrap=True))
@@ -789,6 +887,82 @@ class MinerGame:
                         Text(""), head("Artifacts"), artifact_list))
         return card(g, "Stats", P["blue"])
 
+    # ── Settings ──
+    def render_settings_screen(self):
+        settings = self.state.settings
+        interval = settings.get("autosave_interval", 30)
+        rows = [
+            ("Theme", THEME_LABELS.get(settings.get("theme"), "Tokyo Night"), "Enter changes the palette"),
+            ("ASCII glyphs", "On" if ASCII_MODE else "Off", "Enter toggles Unicode/ASCII"),
+            ("Autosave", "Off" if interval == 0 else f"Every {interval}s", "Off, 10s, 30s, 60s, or 5m"),
+        ]
+        table = Table(box=None, expand=True, padding=(0, 1), header_style=f"bold {P['dim']}")
+        table.add_column("setting", ratio=2, no_wrap=True)
+        table.add_column("value", ratio=2, no_wrap=True)
+        table.add_column("action", ratio=4, no_wrap=True)
+        for index, (name, value, description) in enumerate(rows):
+            selected = index == self.selected_index
+            style = Style(bgcolor=P["sel"]) if selected else None
+            table.add_row(
+                Text(f"{glyph('▸', '>') if selected else ' '} {name}", f"bold {P['cyan']}" if selected else P["text"]),
+                Text(value, f"bold {P['yellow']}"),
+                Text(description, P["dim"]),
+                style=style,
+            )
+        note = Text("Changes apply immediately and are stored with your save. S saves now.", P["dim"])
+        return card(Group(table, Text(""), note), "Settings", P["cyan"])
+
+    # ── Offline progress ──
+    def render_offline_summary_screen(self):
+        summary = self.offline_summary or {}
+        compact = self.console.size.width < 60 or self.console.size.height < 20
+
+        def draw(w, h):
+            elapsed = summary.get("elapsed", summary.get("seconds", 0))
+            seconds = summary.get("seconds", 0)
+            artifacts = sum(summary.get("artifacts", {}).values())
+            rare = summary.get("rare_blocks", 0)
+
+            def line(label, value, color=None):
+                return Text(f"{label:<11}{value}", style=color or P["text"], no_wrap=True,
+                            overflow="crop" if ASCII_MODE else "ellipsis")
+
+            out = [Text("Your auto-miners kept working.", f"bold {P['cyan']}", no_wrap=True)]
+            if h >= 10:
+                out.append(Text(""))
+            out.append(line("Time away", self.format_time(elapsed), P["yellow"]))
+            if elapsed > seconds + 1:
+                out.append(line("Simulated", self.format_time(seconds) + " (cap)", P["dim"]))
+            out.extend([
+                line("Blocks", self.format_number(summary.get("blocks", 0))),
+                line("Credits", "$" + self.format_number(summary.get("value", 0)), P["green"]),
+                line("Depth", f"+{summary.get('depth', 0):,.2f}m", P["cyan"]),
+            ])
+            if h >= 10:
+                out.extend([
+                    line("Rare blocks", self.format_number(rare), P["yellow"]),
+                    line("Artifacts", self.format_number(artifacts), P["purple"]),
+                ])
+            else:
+                out.append(line("Rare / finds", f"{self.format_number(rare)} / {self.format_number(artifacts)}", P["yellow"]))
+            if h >= 14 and summary.get("artifacts"):
+                out.append(Text(""))
+                for key, amount in summary["artifacts"].items():
+                    out.append(line(ARTIFACTS[key]["name"], f"x{amount}", P["purple"]))
+            if h >= 18 and summary.get("ores"):
+                out.extend([Text(""), Text("Ore haul", f"bold {P['cyan']}")])
+                for key, amount in summary["ores"].items():
+                    out.append(line(ORES[key]["name"], self.format_number(amount), ORES[key]["color"]))
+            return out[:h]
+
+        root = Layout()
+        root.split_column(
+            Layout(self.render_header(compact=True), size=1) if compact else Layout(self.render_header(), size=3),
+            Layout(card(Dyn(draw), "Welcome Back", P["green"]), name="body"),
+            Layout(Align.center(Text("Press any key to continue", f"bold {P['yellow']}")), size=1),
+        )
+        return root
+
     # ── Side detail card (upgrades / prestige / achievements) ──
     def render_detail(self):
         st = self.state
@@ -847,6 +1021,8 @@ class MinerGame:
         self._size = (w, h)
         if w < 40 or h < 12:
             return Align.center(Text(f"Terminal too small ({w}x{h}) {glyph('—', '-')} need at least 40x12", style=P["yellow"]), vertical="middle")
+        if self.offline_summary_visible:
+            return self.render_offline_summary_screen()
 
         compact = w < 60 or h < 20
         medium = not compact and w < 100
@@ -863,6 +1039,7 @@ class MinerGame:
                 "prestige": self.render_prestige_screen,
                 "achievements": self.render_achievements_screen,
                 "stats": self.render_stats_screen,
+                "settings": self.render_settings_screen,
             }
             root["body"].update(screens[self.current_screen]())
             return root
@@ -896,6 +1073,7 @@ class MinerGame:
                 "prestige": self.render_prestige_screen,
                 "achievements": self.render_achievements_screen,
                 "stats": self.render_stats_screen,
+                "settings": self.render_settings_screen,
             }
             body.split_row(Layout(screens[self.current_screen](), name="main", ratio=3), Layout(name="side", ratio=2))
             if self.current_screen in ("upgrades", "prestige", "achievements"):
@@ -911,6 +1089,11 @@ class MinerGame:
     def handle_key(self, key: str):
         key = key.lower()
 
+        if self.offline_summary_visible:
+            if key != "q":
+                self.offline_summary_visible = False
+                return
+
         # Global keys
         if key == "q":
             self.running = False
@@ -920,7 +1103,7 @@ class MinerGame:
             self.add_message("[green]Game saved![/]")
             return
         # Screen switching
-        screen_keys = {"1": "main", "2": "upgrades", "3": "prestige", "4": "achievements", "5": "stats"}
+        screen_keys = SCREENS
         if key in ("tab", "backtab"):
             screens = list(screen_keys.values())
             direction = -1 if key == "backtab" else 1
@@ -940,8 +1123,49 @@ class MinerGame:
             self.handle_upgrades_key(key)
         elif self.current_screen == "prestige":
             self.handle_prestige_key(key)
+        elif self.current_screen == "settings":
+            self.handle_settings_key(key)
         elif self.current_screen == "achievements":
             self.selected_index = min(self.selected_index, len(ACHIEVEMENTS) - 1)
+
+    def handle_settings_key(self, key: str):
+        global ASCII_MODE
+        row_count = 3
+        if key in ("up", "k"):
+            self.selected_index = max(0, self.selected_index - 1)
+        elif key in ("down", "j"):
+            self.selected_index = min(row_count - 1, self.selected_index + 1)
+            return
+        elif key in ("left", "h"):
+            step = -1
+        elif key in ("right", "l", "enter", " ", "space"):
+            step = 1
+        else:
+            return
+        settings = self.state.settings
+        if self.selected_index == 0:
+            themes = list(THEME_OVERRIDES)
+            current = settings.get("theme", themes[0])
+            if current not in themes:
+                current = themes[0]
+            settings["theme"] = themes[(themes.index(current) + step) % len(themes)]
+            apply_theme(settings["theme"])
+            self.add_message(f"[cyan]Theme: {THEME_LABELS[settings['theme']]}[/]")
+        elif self.selected_index == 1:
+            if self._ascii_locked:
+                self.add_message("[yellow]ASCII mode locked by --ascii/env[/]")
+                return
+            ASCII_MODE = not ASCII_MODE
+            settings["ascii"] = ASCII_MODE
+            self.add_message(f"[cyan]ASCII glyphs: {'on' if ASCII_MODE else 'off'}[/]")
+        else:
+            try:
+                index = AUTOSAVE_INTERVALS.index(int(settings.get("autosave_interval", 30)))
+            except (TypeError, ValueError):
+                index = AUTOSAVE_INTERVALS.index(30)
+            settings["autosave_interval"] = AUTOSAVE_INTERVALS[(index + step) % len(AUTOSAVE_INTERVALS)]
+            interval = settings["autosave_interval"]
+            self.add_message(f"[cyan]Autosave: {'off' if not interval else f'every {interval}s'}[/]")
 
     def handle_upgrades_key(self, key: str):
         upgrades_list = list(UPGRADES.keys())
@@ -1015,6 +1239,7 @@ class MinerGame:
             self.add_message(f"[bold magenta]◆ ARTIFACT: {ARTIFACTS[artifact]['name']} x{amount} — {ARTIFACTS[artifact]['desc']}[/]")
         for ach in self.state.check_achievements():
             self.add_message(f"[bold yellow]★ ACHIEVEMENT UNLOCKED: {ACHIEVEMENTS[ach]['name']}![/] [green]+${ACHIEVEMENTS[ach]['reward']:,}[/]")
+            self.queue_toast(f"{ACHIEVEMENTS[ach]['name']} +${ACHIEVEMENTS[ach]['reward']:,}")
         if prev_max < 100 <= self.state.max_depth:
             self.add_message("[cyan]Milestone: Reached 100m depth![/]")
         if prev_max < CONFIG["prestige_depth"] <= self.state.max_depth:
@@ -1022,20 +1247,35 @@ class MinerGame:
 
     # ─── Utility ───
     def format_number(self, n: float) -> str:
-        if n >= 1e12:
-            return f"{n/1e12:.2f}T"
-        elif n >= 1e9:
-            return f"{n/1e9:.2f}B"
-        elif n >= 1e6:
-            return f"{n/1e6:.2f}M"
-        elif n >= 1e3:
-            return f"{n/1e3:.2f}K"
-        else:
+        """Compact smooth notation: full digits under 1K, then 3 significant digits."""
+        if n < 1000:
             return f"{n:,.0f}"
+        units = ("K", "M", "B", "T", "Q", "Qi", "Sx", "Sp")
+        step = int(math.log10(n) // 3)
+        if step > len(units):  # beyond Sp: scientific keeps it short and honest
+            return f"{n:.2e}"
+        value = n / 1000 ** step
+        digits = 2 if value < 10 else 1 if value < 100 else 0
+        if round(value, digits) >= 1000:  # 999.5K -> 1.00M, never "1000K"
+            step += 1
+            if step > len(units):
+                return f"{n:.2e}"
+            value /= 1000
+            digits = 2 if value < 10 else 1 if value < 100 else 0
+        return f"{value:.{digits}f}{units[step - 1]}"
 
     def format_time(self, seconds: float) -> str:
-        td = timedelta(seconds=int(seconds))
-        return str(td)
+        seconds = max(0, int(seconds))
+        hours, rem = divmod(seconds, 3600)
+        minutes, secs = divmod(rem, 60)
+        if hours >= 24:
+            days, hours = divmod(hours, 24)
+            return f"{days}d {hours}h {minutes:02d}m"
+        if hours:
+            return f"{hours}h {minutes:02d}m"
+        if minutes:
+            return f"{minutes}m {secs:02d}s"
+        return f"{secs}s"
 
     # ─── Main Loop ───
     def run(self):
@@ -1090,6 +1330,7 @@ class MinerGame:
                         self._auto_value += auto["value"]
                         self._auto_depth += auto["depth"]
                     self.tick_timer += elapsed
+                    self._maybe_autosave()
                     if self.tick_timer >= 1.0:
                         if self._auto_blocks:
                             self.add_message(f"[dim]Auto:[/] {self._auto_blocks:,} blocks, +${self._auto_value:,.0f}, +{self._auto_depth:.1f}m")
@@ -1127,10 +1368,24 @@ class MinerGame:
         self.running = False
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description="Neural Miner: Depths — a terminal idle mining game")
     parser.add_argument("--ascii", action="store_true", help="use ASCII-only glyphs (also NEURAL_MINER_ASCII=1)")
-    args = parser.parse_args()
+    parser.add_argument("--reset", action="store_true",
+                        help="start a new game; the existing save is kept as a .backup-<ts> file")
+    args = parser.parse_args(argv)
+    if args.reset:
+        save = Path(SAVE_PATH)
+        if save.exists():
+            backup = save.with_name(f"{save.name}.backup-{int(time.time())}")
+            try:
+                save.replace(backup)
+                print(f"Previous save kept at {backup}")
+            except OSError as e:
+                print(f"Could not move save aside: {e}", file=sys.stderr)
+                return 1
+        else:
+            print("No save found; starting fresh.")
     game = MinerGame(ascii_mode=True if args.ascii else None)
     game.run()
 

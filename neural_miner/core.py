@@ -15,7 +15,7 @@ VERSION = "1.0.0"
 # ─── Game Data ───
 # All balance, offline, and save tunables live here; rendering never mutates them.
 CONFIG = {
-    "save_version": 2,
+    "save_version": 3,
     "offline_min_seconds": 60,
     "offline_cap_hours": 24,
     "auto_base_rate": 0.50,
@@ -132,6 +132,11 @@ class GameState:
     achievements: Dict[str, bool] = field(default_factory=lambda: {k: False for k in ACHIEVEMENTS})
     found_ore_types: set = field(default_factory=set)
     artifacts: Dict[str, int] = field(default_factory=lambda: {k: 0 for k in ARTIFACTS})
+
+    # Interface preferences (loaded tolerantly from older saves)
+    settings: Dict[str, Any] = field(default_factory=lambda: {
+        "theme": "tokyo-night", "ascii": False, "autosave_interval": 30,
+    })
 
     # Statistics
     total_clicks: int = 0
@@ -467,7 +472,7 @@ class GameState:
             raise ValueError("Save root must be an object")
         fresh = cls()
         kwargs: Dict[str, Any] = {}
-        for name in ("ores", "upgrades", "prestige_upgrades", "achievements", "artifacts"):
+        for name in ("ores", "upgrades", "prestige_upgrades", "achievements", "artifacts", "settings"):
             supplied = data.get(name, {})
             if not isinstance(supplied, dict):
                 raise ValueError(f"Invalid {name} table")
