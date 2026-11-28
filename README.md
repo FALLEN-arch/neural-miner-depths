@@ -41,7 +41,7 @@ Clone the repo, then install the single dependency. Pick your platform below.
 pkg update
 pkg install python git
 pip install rich
-git clone <your-repo-url> neural-miner-depths
+git clone https://github.com/FALLEN-arch/neural-miner-depths.git neural-miner-depths
 cd neural-miner-depths
 python -m neural_miner
 ```
@@ -52,7 +52,7 @@ python -m neural_miner
 sudo apt update
 sudo apt install python3 python3-pip git
 pip3 install rich          # or: sudo apt install python3-rich
-git clone <your-repo-url> neural-miner-depths
+git clone https://github.com/FALLEN-arch/neural-miner-depths.git neural-miner-depths
 cd neural-miner-depths
 python3 -m neural_miner
 ```
@@ -62,7 +62,7 @@ python3 -m neural_miner
 ```sh
 sudo pacman -S python python-pip git
 pip install rich           # or: sudo pacman -S python-rich
-git clone <your-repo-url> neural-miner-depths
+git clone https://github.com/FALLEN-arch/neural-miner-depths.git neural-miner-depths
 cd neural-miner-depths
 python -m neural_miner
 ```
@@ -72,7 +72,7 @@ python -m neural_miner
 ```sh
 sudo dnf install python3 python3-pip git
 pip3 install rich
-git clone <your-repo-url> neural-miner-depths
+git clone https://github.com/FALLEN-arch/neural-miner-depths.git neural-miner-depths
 cd neural-miner-depths
 python3 -m neural_miner
 ```
@@ -84,7 +84,7 @@ With [Homebrew](https://brew.sh):
 ```sh
 brew install python git
 pip3 install rich
-git clone <your-repo-url> neural-miner-depths
+git clone https://github.com/FALLEN-arch/neural-miner-depths.git neural-miner-depths
 cd neural-miner-depths
 python3 -m neural_miner
 ```
