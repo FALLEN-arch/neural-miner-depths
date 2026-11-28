@@ -52,7 +52,7 @@ python -m neural_miner
 Or clone first, then install:
 
 ```sh
-git clone https://github.com/FALLEN-arch/neural-miner-depths.git neural-miner-depths
+git clone https://github.com/FALLEN-arch/neural-miner-depths.git
 cd neural-miner-depths
 python3 -m venv .venv
 source .venv/bin/activate
@@ -72,7 +72,7 @@ python -m neural_miner
 ```sh
 sudo apt update
 sudo apt install python3 python3-pip python3-venv git
-git clone https://github.com/FALLEN-arch/neural-miner-depths.git neural-miner-depths
+git clone https://github.com/FALLEN-arch/neural-miner-depths.git
 cd neural-miner-depths
 python3 -m venv .venv
 source .venv/bin/activate
@@ -84,7 +84,7 @@ python -m neural_miner
 
 ```sh
 sudo pacman -S python python-pip git
-git clone https://github.com/FALLEN-arch/neural-miner-depths.git neural-miner-depths
+git clone https://github.com/FALLEN-arch/neural-miner-depths.git
 cd neural-miner-depths
 python3 -m venv .venv
 source .venv/bin/activate
@@ -96,7 +96,7 @@ python -m neural_miner
 
 ```sh
 sudo dnf install python3 python3-pip git
-git clone https://github.com/FALLEN-arch/neural-miner-depths.git neural-miner-depths
+git clone https://github.com/FALLEN-arch/neural-miner-depths.git
 cd neural-miner-depths
 python3 -m venv .venv
 source .venv/bin/activate
@@ -108,7 +108,7 @@ python -m neural_miner
 
 ```sh
 brew install python git
-git clone https://github.com/FALLEN-arch/neural-miner-depths.git neural-miner-depths
+git clone https://github.com/FALLEN-arch/neural-miner-depths.git
 cd neural-miner-depths
 python3 -m venv .venv
 source .venv/bin/activate
@@ -121,7 +121,7 @@ python -m neural_miner
 ```sh
 pkg update
 pkg install python git
-git clone https://github.com/FALLEN-arch/neural-miner-depths.git neural-miner-depths
+git clone https://github.com/FALLEN-arch/neural-miner-depths.git
 cd neural-miner-depths
 python3 -m venv .venv
 source .venv/bin/activate
