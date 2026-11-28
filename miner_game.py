@@ -5,6 +5,8 @@ Beautiful TUI game with progression, upgrades, prestige, achievements
 Pure single-player — no network, no crypto, just fun
 """
 
+import argparse
+import atexit
 import os
 import queue
 import random
@@ -17,7 +19,7 @@ import time
 import tty
 from collections import deque
 from datetime import datetime, timedelta
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from rich import box
 from rich.align import Align
@@ -87,6 +89,39 @@ P = {
 }
 
 
+ASCII_MODE = os.environ.get("NEURAL_MINER_ASCII", "").lower() in ("1", "true", "yes", "on")
+ASCII_GLYPHS = str.maketrans({
+    "█": "#", "▀": "=", "░": ":", "◆": "*", "◇": ".", "◈": "*",
+    "·": ".", "┈": "-", "│": "|", "┃": "|", "▐": "[", "▌": "]",
+    "╲": "\\", "╱": "/", "▼": "v", "◂": "<", "▸": ">", "✦": "*",
+    "★": "*", "✓": "+", "○": "o", "↑": "^", "↓": "v", "…": "~", "—": "-",
+})
+
+
+def glyph(normal: str, fallback: str) -> str:
+    return fallback if ASCII_MODE else normal
+
+
+def ascii_text(text: Text) -> Text:
+    if ASCII_MODE:
+        text.plain = text.plain.translate(ASCII_GLYPHS)
+    return text
+
+
+def color_capability(environ=None) -> Optional[str]:
+    """Honor NO_COLOR, then avoid truecolor unless the terminal advertises it."""
+    environ = os.environ if environ is None else environ
+    if "NO_COLOR" in environ:
+        return None
+    if environ.get("COLORTERM", "").lower() in ("truecolor", "24bit"):
+        return "truecolor"
+    return "256" if "256color" in environ.get("TERM", "") else "standard"
+
+
+def make_console() -> Console:
+    return Console(color_system=color_capability(), no_color="NO_COLOR" in os.environ, highlight=False)
+
+
 def _rgb(h: str):
     h = h.lstrip("#")
     return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
@@ -118,6 +153,10 @@ def bar(frac: float, width: int, c1: str = P["cyan"], c2: str = P["purple"], tra
     full = int(total)
     part = int((total - full) * 8)
     t = Text(no_wrap=True)
+    if ASCII_MODE:
+        t.append("#" * full, c1)
+        t.append("-" * (width - full), track)
+        return t
     for i in range(full):
         t.append("█", Style(color=mix(c1, c2, i / max(1, width - 1))))
     used = full
@@ -134,6 +173,11 @@ def sparkline(values, width: int) -> Text:
     vals = [0.0] * (width - len(vals)) + vals
     hi = max(vals) or 1.0
     t = Text(no_wrap=True)
+    if ASCII_MODE:
+        levels = "_.:-=+*#"
+        for value in vals:
+            t.append(levels[0 if value <= 0 else max(1, int(value / hi * 7))], P["sel"] if value <= 0 else P["cyan"])
+        return t
     for v in vals:
         if v <= 0:
             t.append("▁", P["sel"])
@@ -153,19 +197,31 @@ class Dyn:
         w = options.max_width
         h = options.height or console.size.height
         for line in self.fn(w, h):
-            yield line
+            yield ascii_text(line) if isinstance(line, Text) else line
+
+
+def crop_tables(renderable):
+    if isinstance(renderable, Table):
+        if ASCII_MODE:
+            for column in renderable.columns:
+                column.overflow = "crop"
+    elif isinstance(renderable, Group):
+        for child in renderable.renderables:
+            crop_tables(child)
+    return renderable
 
 
 def card(body, title=None, color: str = P["dim"], subtitle=None) -> Panel:
     """btop-style rounded panel: title on the top-left border, dimmed border."""
+    body = crop_tables(body)
     return Panel(
         body,
-        title=Text(f" {title} ", style=f"bold {color}") if title else None,
+        title=ascii_text(Text(f" {title} ", style=f"bold {color}")) if title else None,
         title_align="left",
-        subtitle=Text(f" {subtitle} ", style=P["dim"]) if subtitle else None,
+        subtitle=ascii_text(Text(f" {subtitle} ", style=P["dim"])) if subtitle else None,
         subtitle_align="right",
         border_style=mix(color, P["bg"], 0.55),
-        box=box.ROUNDED,
+        box=box.ASCII if ASCII_MODE else box.ROUNDED,
         padding=(0, 1),
     )
 
@@ -176,13 +232,14 @@ def kv_table(rows) -> Table:
     t.add_column(justify="right", style=P["text"], no_wrap=True)
     for k, v in rows:
         t.add_row(k, v)
-    return t
+    return crop_tables(t)
 
 
 # ─── Keyboard parsing ───
 KEYMAP = {
     b"\x1b[A": "up", b"\x1b[B": "down", b"\x1b[C": "right", b"\x1b[D": "left",
     b"\x1bOA": "up", b"\x1bOB": "down", b"\x1bOC": "right", b"\x1bOD": "left",
+    b"\x1b[Z": "backtab",
 }
 
 
@@ -205,7 +262,9 @@ def parse_keys(data: bytes) -> List[str]:
                 keys.append("esc")
                 i += 1
             continue
-        if b in (b"\r", b"\n"):
+        if b == b"\t":
+            keys.append("tab")
+        elif b in (b"\r", b"\n"):
             keys.append("enter")
         else:
             ch = b.decode("utf-8", "ignore")
@@ -217,8 +276,11 @@ def parse_keys(data: bytes) -> List[str]:
 
 # ─── Game Engine ───
 class MinerGame:
-    def __init__(self):
-        self.console = Console()
+    def __init__(self, console: Optional[Console] = None, ascii_mode: Optional[bool] = None):
+        global ASCII_MODE
+        if ascii_mode is not None:
+            ASCII_MODE = ascii_mode
+        self.console = console if console is not None else make_console()
         self._size = self.console.size
         self.state = GameState()
         self.running = True
@@ -237,6 +299,9 @@ class MinerGame:
         self._geom = (40, 10)
         self._resized = False
         self.offline_summary = None
+        self._terminal_fd: Optional[int] = None
+        self._old_term = None
+        self._previous_winch = None
 
         # Load save
         self.load_game()
@@ -264,6 +329,19 @@ class MinerGame:
                 signal.signal(signal.SIGWINCH, previous)
             except (OSError, ValueError):
                 pass
+        self._previous_winch = None
+
+    def _restore_terminal(self):
+        """Idempotent crash/exit hook; safe to call from finally and atexit."""
+        self.running = False
+        self._restore_resize_handler()
+        if self._terminal_fd is not None and self._old_term is not None:
+            try:
+                termios.tcsetattr(self._terminal_fd, termios.TCSADRAIN, self._old_term)
+            except (OSError, termios.error):
+                pass
+            self._terminal_fd = None
+            self._old_term = None
 
     def recalculate(self):
         self.state.recalculate()
@@ -377,22 +455,27 @@ class MinerGame:
         g.add_column(ratio=1, no_wrap=True)
         g.add_column(justify="right", no_wrap=True)
         g.add_row(left, right)
+        crop_tables(g)
         if compact:
             return g
-        return Panel(g, box=box.ROUNDED, border_style=mix(P["cyan"], P["bg"], 0.55), padding=(0, 1))
+        return Panel(g, box=box.ASCII if ASCII_MODE else box.ROUNDED, border_style=mix(P["cyan"], P["bg"], 0.55), padding=(0, 1))
 
     def render_footer(self, compact: bool = False):
         tabs = [("1", "Mine", "main"), ("2", "Upgrades", "upgrades"), ("3", "Prestige", "prestige"),
                 ("4", "Achievements", "achievements"), ("5", "Stats", "stats")]
         if compact:
             labels = {"main": "Mine", "upgrades": "Up", "prestige": "Prest", "achievements": "Ach", "stats": "Stats"}
-            text = Text(no_wrap=True, overflow="ellipsis")
+            text = Text(no_wrap=True, overflow="crop" if ASCII_MODE else "ellipsis")
             for i, (k, name, scr) in enumerate(tabs):
                 if i:
-                    text.append(" · ", P["dim"])
+                    text.append(glyph(" · ", " | "), P["dim"])
                 style = Style(color=P["bg"], bgcolor=P["cyan"], bold=True) if scr == self.current_screen else P["dim"]
                 text.append(f"{k} {labels[scr]}", style)
-            return text
+            return Group(text, Text({
+                "main": "Enter mine | s save | q quit",
+                "upgrades": "b buy | s save | q quit",
+                "prestige": "b buy | p prestige | s save | q quit",
+            }.get(self.current_screen, "1-5 panels | s save | q quit"), style=P["dim"], no_wrap=True, overflow="crop" if ASCII_MODE else "ellipsis"))
         left = Text(no_wrap=True)
         left.append(" ")
         for k, name, scr in tabs:
@@ -403,20 +486,22 @@ class MinerGame:
                 left.append(f"{name} ", P["dim"])
             left.append(" ")
         hint = {
-            "main": "space mine",
-            "upgrades": "↑↓ select · enter buy",
-            "prestige": "↑↓ select · enter buy · p prestige",
+            "main": "enter/space mine · tab next",
+            "upgrades": "j/k select · enter/b buy",
+            "prestige": "j/k select · enter/b buy · p prestige",
         }.get(self.current_screen, "")
-        right = Text(f"{hint}{'  ·  ' if hint else ''}s save · q quit ", style=P["dim"], no_wrap=True)
+        separator = glyph("  ·  ", "  |  ")
+        right = ascii_text(Text(f"{hint}{separator if hint else ''}s save · q quit ", style=P["dim"], no_wrap=True))
         g = Table.grid(expand=True)
         g.add_column(ratio=1, no_wrap=True)
         g.add_column(justify="right", no_wrap=True)
         g.add_row(left, right)
+        crop_tables(g)
         return g
 
     # ── Main screen ──
     def render_mine_view(self):
-        return card(Dyn(self._draw_shaft), "Shaft", P["green"], subtitle="space to mine")
+        return card(Dyn(self._draw_shaft), "Shaft", P["green"], subtitle="enter/space = mine")
 
     def _draw_shaft(self, w: int, h: int):
         st = self.state
@@ -505,12 +590,12 @@ class MinerGame:
             for ch, sty in row:
                 if sty != cur:
                     if run:
-                        t.append(run, cur)
+                        t.append(run.translate(ASCII_GLYPHS) if ASCII_MODE else run, cur)
                     run, cur = ch, sty
                 else:
                     run += ch
             if run:
-                t.append(run, cur)
+                t.append(run.translate(ASCII_GLYPHS) if ASCII_MODE else run, cur)
             lines.append(t)
         return lines[:h]
 
@@ -551,7 +636,7 @@ class MinerGame:
     def render_inventory(self):
         st = self.state
         t = Table(box=None, expand=True, show_header=False, padding=(0, 1))
-        t.add_column(ratio=1, no_wrap=True, overflow="ellipsis")
+        t.add_column(ratio=1, no_wrap=True, overflow="crop" if ASCII_MODE else "ellipsis")
         t.add_column(justify="right", no_wrap=True)
         t.add_column(justify="right", no_wrap=True)
         total = 0
@@ -560,10 +645,10 @@ class MinerGame:
             if n > 0 or oid in st.found_ore_types:
                 val = n * ore["base_value"]
                 total += val
-                t.add_row(Text.assemble(("◆ ", ore["color"]), (ore["name"], P["text"])),
+                t.add_row(Text.assemble((glyph("◆ ", "* "), ore["color"]), (ore["name"], P["text"])),
                           Text(f"{n:,}", P["green"]), Text(f"${self.format_number(val)}", P["yellow"]))
             else:
-                t.add_row(Text.assemble(("◇ ", P["dim"]), (f"???  {ore['depth']:,}m", P["dim"])), "", "")
+                t.add_row(Text.assemble((glyph("◇ ", ". "), P["dim"]), (f"???  {ore['depth']:,}m", P["dim"])), "", "")
         t.add_row("", Text("total", P["dim"]), Text(f"${self.format_number(total)}", f"bold {P['green']}"))
         active_artifacts = sum(st.artifacts.values())
         return card(t, "Inventory", P["purple"], subtitle=f"{active_artifacts} artifacts" if active_artifacts else None)
@@ -575,9 +660,9 @@ class MinerGame:
                 return [Text("no events yet", style=P["dim"])]
             out = []
             for m in msgs:
-                t = Text.from_markup(m)
+                t = ascii_text(Text.from_markup(m))
                 t.no_wrap = True
-                t.overflow = "ellipsis"
+                t.overflow = "crop" if ASCII_MODE else "ellipsis"
                 out.append(t)
             return out
 
@@ -588,10 +673,10 @@ class MinerGame:
         st = self.state
         t = Table(box=None, expand=True, padding=(0, 1), header_style=f"bold {P['dim']}")
         t.add_column("", width=1)
-        t.add_column("upgrade", ratio=3, no_wrap=True)
+        t.add_column("upgrade", ratio=3, no_wrap=True, overflow="crop" if ASCII_MODE else "ellipsis")
         t.add_column("level", min_width=14, no_wrap=True)
         t.add_column("cost", justify="right", no_wrap=True)
-        t.add_column("effect", ratio=4, no_wrap=True, overflow="ellipsis")
+        t.add_column("effect", ratio=4, no_wrap=True, overflow="crop" if ASCII_MODE else "ellipsis")
         for i, (uid, upg) in enumerate(UPGRADES.items()):
             lvl, mx = st.upgrades[uid], upg["max_level"]
             maxed = lvl >= mx
@@ -605,7 +690,7 @@ class MinerGame:
             lvl_bar = bar(lvl / mx, 6, P["blue"], P["cyan"])
             lvl_bar.append(f" {lvl}/{mx}", P["dim"])
             t.add_row(
-                Text("▸" if sel else " ", P["cyan"]),
+                Text(glyph("▸", ">") if sel else " ", P["cyan"]),
                 Text(upg["name"], f"bold {P['text']}" if sel else P["text"]),
                 lvl_bar, cost_txt, Text(upg["desc"], P["dim"]),
                 style=Style(bgcolor=P["sel"]) if sel else None,
@@ -623,10 +708,10 @@ class MinerGame:
         )
         t = Table(box=None, expand=True, padding=(0, 1), header_style=f"bold {P['dim']}")
         t.add_column("", width=1)
-        t.add_column("upgrade", ratio=3, no_wrap=True)
+        t.add_column("upgrade", ratio=3, no_wrap=True, overflow="crop" if ASCII_MODE else "ellipsis")
         t.add_column("level", justify="right", no_wrap=True)
         t.add_column("cost", justify="right", no_wrap=True)
-        t.add_column("effect", ratio=4, no_wrap=True, overflow="ellipsis")
+        t.add_column("effect", ratio=4, no_wrap=True, overflow="crop" if ASCII_MODE else "ellipsis")
         for i, (uid, upg) in enumerate(PRESTIGE_UPGRADES.items()):
             lvl = st.prestige_upgrades[uid]
             maxed = lvl >= upg["max"]
@@ -634,7 +719,7 @@ class MinerGame:
             sel = i == self.selected_index
             cost_txt = Text("MAX", P["dim"]) if maxed else Text(f"{upg['cost']} PP", f"bold {P['green']}" if afford else P["red"])
             t.add_row(
-                Text("▸" if sel else " ", P["cyan"]),
+                Text(glyph("▸", ">") if sel else " ", P["cyan"]),
                 Text(upg["name"], f"bold {P['text']}" if sel else P["text"]),
                 Text(f"{lvl}/{upg['max']}", P["text"]), cost_txt, Text(upg["desc"], P["dim"]),
                 style=Style(bgcolor=P["sel"]) if sel else None,
@@ -642,7 +727,7 @@ class MinerGame:
         if st.can_prestige():
             button = Text(f"  P  PRESTIGE NOW  +{st.prestige_gain()} PP  ", Style(color=P["bg"], bgcolor=P["yellow"], bold=True))
         else:
-            button = Text(f"locked · reach 1,000m ({st.max_depth:,.0f}m so far)", P["dim"])
+            button = Text(f"locked {glyph('·', '-')} reach 1,000m ({st.max_depth:,.0f}m so far)", P["dim"])
         return card(Group(summary, Text(""), t, Text(""), button), "Prestige", P["purple"])
 
     # ── Achievements ──
@@ -650,13 +735,13 @@ class MinerGame:
         st = self.state
         t = Table(box=None, expand=True, padding=(0, 1), header_style=f"bold {P['dim']}")
         t.add_column("", width=1, justify="center")
-        t.add_column("achievement", ratio=3, no_wrap=True)
-        t.add_column("description", ratio=4, no_wrap=True, overflow="ellipsis")
+        t.add_column("achievement", ratio=3, no_wrap=True, overflow="crop" if ASCII_MODE else "ellipsis")
+        t.add_column("description", ratio=4, no_wrap=True, overflow="crop" if ASCII_MODE else "ellipsis")
         t.add_column("reward", justify="right", no_wrap=True)
         for aid, ach in ACHIEVEMENTS.items():
             done = st.achievements[aid]
             t.add_row(
-                Text("✓" if done else "○", P["green"] if done else P["dim"]),
+                Text(glyph("✓", "+") if done else glyph("○", "o"), P["green"] if done else P["dim"]),
                 Text(ach["name"], f"bold {P['green']}" if done else P["dim"]),
                 Text(ach["desc"], P["text"] if done else P["dim"]),
                 Text(f"${ach['reward']:,}", P["yellow"] if done else P["dim"]),
@@ -693,7 +778,7 @@ class MinerGame:
             ("efficiency", f"{st.efficiency:.2f}x"),
             ("rare chance", f"{st.rare_chance * 100:.2f}%"),
         ])
-        artifact_rows = [(data["name"], f"x{st.artifacts.get(key, 0)} — {data['desc']}")
+        artifact_rows = [(data["name"], f"x{st.artifacts.get(key, 0)}{glyph(' — ', ' - ')}{data['desc']}")
                          for key, data in ARTIFACTS.items() if st.artifacts.get(key, 0)]
         artifact_list = kv_table(artifact_rows or [("No active artifacts", "mine to discover")])
         g = Table.grid(expand=True, padding=(0, 3))
@@ -761,7 +846,7 @@ class MinerGame:
         w, h = self.console.size
         self._size = (w, h)
         if w < 40 or h < 12:
-            return Align.center(Text(f"Terminal too small ({w}x{h}) — need at least 40x12", style=P["yellow"]), vertical="middle")
+            return Align.center(Text(f"Terminal too small ({w}x{h}) {glyph('—', '-')} need at least 40x12", style=P["yellow"]), vertical="middle")
 
         compact = w < 60 or h < 20
         medium = not compact and w < 100
@@ -770,7 +855,7 @@ class MinerGame:
             root.split_column(
                 Layout(self.render_header(compact=True), name="header", size=1),
                 Layout(name="body"),
-                Layout(self.render_footer(compact=True), name="footer", size=1),
+                Layout(self.render_footer(compact=True), name="footer", size=2),
             )
             screens = {
                 "main": self.render_mine_view,
@@ -834,15 +919,20 @@ class MinerGame:
             self.save_game()
             self.add_message("[green]Game saved![/]")
             return
-        if key in (" ", "space") and self.current_screen == "main":
-            self.mine_click()
-            return
-
         # Screen switching
         screen_keys = {"1": "main", "2": "upgrades", "3": "prestige", "4": "achievements", "5": "stats"}
+        if key in ("tab", "backtab"):
+            screens = list(screen_keys.values())
+            direction = -1 if key == "backtab" else 1
+            self.current_screen = screens[(screens.index(self.current_screen) + direction) % len(screens)]
+            self.selected_index = 0
+            return
         if key in screen_keys:
             self.current_screen = screen_keys[key]
             self.selected_index = 0
+            return
+        if key in (" ", "space", "enter", "m") and self.current_screen == "main":
+            self.mine_click()
             return
 
         # Screen-specific
@@ -949,13 +1039,27 @@ class MinerGame:
 
     # ─── Main Loop ───
     def run(self):
-        fd = sys.stdin.fileno()
-        is_tty = os.isatty(fd)
-        old_term = termios.tcgetattr(fd) if is_tty else None
-        self._key_queue = queue.Queue()
         try:
-            if is_tty:
-                tty.setcbreak(fd)  # keeps Ctrl+C working, no echo, no line buffering
+            fd = sys.stdin.fileno()
+            is_tty = os.isatty(fd)
+        except (AttributeError, OSError, ValueError):
+            fd, is_tty = None, False
+        if not is_tty or not self.console.is_terminal:
+            self.console.print(self.make_layout())
+            self.console.print("[dim]Non-interactive mode: one frame only; save unchanged. Use a TTY to play.[/]")
+            return
+        try:
+            old_term = termios.tcgetattr(fd)
+        except (OSError, termios.error):
+            self.console.print(self.make_layout())
+            self.console.print("[yellow]Could not read terminal settings; rendered one frame without saving.[/]")
+            return
+
+        self._key_queue = queue.Queue()
+        self._terminal_fd, self._old_term = fd, old_term
+        atexit.register(self._restore_terminal)
+        try:
+            tty.setcbreak(fd)  # keeps Ctrl+C working, no echo, no line buffering
             threading.Thread(target=self._input_loop, args=(fd,), daemon=True).start()
             self._install_resize_handler()
 
@@ -999,12 +1103,10 @@ class MinerGame:
         except KeyboardInterrupt:
             pass
         finally:
-            self.running = False
-            self._restore_resize_handler()
-            if old_term is not None:
-                termios.tcsetattr(fd, termios.TCSADRAIN, old_term)
+            self._restore_terminal()
+            atexit.unregister(self._restore_terminal)
+            self.save_game()
 
-        self.save_game()
         self.console.print("[green]Thanks for playing! Progress saved.[/]")
 
     def _input_loop(self, fd: int):
@@ -1018,13 +1120,18 @@ class MinerGame:
             except (OSError, ValueError):
                 break
             if not data:
+                self.running = False
                 break
             for key in parse_keys(data):
                 self._key_queue.put(key)
+        self.running = False
 
 
 def main():
-    game = MinerGame()
+    parser = argparse.ArgumentParser(description="Neural Miner: Depths — a terminal idle mining game")
+    parser.add_argument("--ascii", action="store_true", help="use ASCII-only glyphs (also NEURAL_MINER_ASCII=1)")
+    args = parser.parse_args()
+    game = MinerGame(ascii_mode=True if args.ascii else None)
     game.run()
 
 
