@@ -5,40 +5,36 @@ Beautiful TUI game with progression, upgrades, prestige, achievements
 Pure single-player — no network, no crypto, just fun
 """
 
-import json
-import random
-import time
 import os
-import sys
+import queue
+import random
 import select
 import signal
-import threading
-import queue
+import sys
 import termios
+import threading
+import time
 import tty
 from collections import deque
 from datetime import datetime, timedelta
-from typing import List, Dict, Any, Optional
-from dataclasses import dataclass, field, asdict
-from pathlib import Path
+from typing import Any, Dict, List
 
 from rich import box
-from rich.text import Text
 from rich.align import Align
-from rich.panel import Panel
 from rich.console import Console, Group
-from rich.columns import Columns
-from rich.table import Table
-from rich.progress import Progress, BarColumn, TextColumn
-from rich.live import Live
 from rich.layout import Layout
+from rich.live import Live
+from rich.panel import Panel
 from rich.style import Style
-from rich.prompt import Prompt, Confirm
+from rich.table import Table
+from rich.text import Text
+
+from neural_miner.core import (
+    ACHIEVEMENTS, ARTIFACTS, CONFIG, ORES, PRESTIGE_UPGRADES, SAVE_PATH,
+    UPGRADES, VERSION, GameState, load_state, save_state,
+)
 
 # ─── Constants & Data ───
-SAVE_PATH = Path.home() / ".neural_miner_save.json"
-VERSION = "1.0.0"
-
 ASCII = {
     "logo": r"""
     ███╗   ███╗ █████╗ ██████╗ ███████╗██████╗     ██████╗ ██████╗ ███████╗
@@ -80,285 +76,6 @@ ASCII = {
       ╰─────╯
     """,
 }
-
-# ─── Game Data ───
-ORES = {
-    "neuralite": {"name": "Neuralite", "base_value": 1, "color": "#00ffff", "rarity": "common", "depth": 0},
-    "quantum": {"name": "Quantum Crystal", "base_value": 5, "color": "#ff00ff", "rarity": "uncommon", "depth": 50},
-    "void": {"name": "Void Essence", "base_value": 25, "color": "#8800ff", "rarity": "rare", "depth": 200},
-    "temporal": {"name": "Temporal Shard", "base_value": 100, "color": "#ff6600", "rarity": "epic", "depth": 500},
-    "asymptotic": {"name": "Asymptotic Core", "base_value": 500, "color": "#ffff00", "rarity": "legendary", "depth": 1000},
-    "singularity": {"name": "Singularity Fragment", "base_value": 2500, "color": "#ff0088", "rarity": "mythic", "depth": 2500},
-}
-
-UPGRADES = {
-    "drill_power": {"name": "Drill Power", "base_cost": 10, "cost_mult": 1.5, "max_level": 100, "effect": "hash_power", "desc": "+10% mining speed per level"},
-    "drill_efficiency": {"name": "Drill Efficiency", "base_cost": 25, "cost_mult": 1.6, "max_level": 50, "effect": "efficiency", "desc": "+5% ore yield per level"},
-    "cooling": {"name": "Cooling System", "base_cost": 50, "cost_mult": 1.7, "max_level": 30, "effect": "depth_bonus", "desc": "Unlocks deeper layers"},
-    "scanner": {"name": "Ore Scanner", "base_cost": 100, "cost_mult": 1.8, "max_level": 20, "effect": "rare_find", "desc": "+2% rare ore chance per level"},
-    "auto_mine": {"name": "Auto-Miner", "base_cost": 500, "cost_mult": 2.0, "max_level": 10, "effect": "auto_speed", "desc": "Mines while offline"},
-    "quantum_core": {"name": "Quantum Core", "base_cost": 5000, "cost_mult": 2.5, "max_level": 5, "effect": "quantum_boost", "desc": "x2 all production"},
-    "void_reactor": {"name": "Void Reactor", "base_cost": 50000, "cost_mult": 3.0, "max_level": 3, "effect": "void_boost", "desc": "x5 void+ ore rates"},
-}
-
-PRESTIGE_UPGRADES = {
-    "neural_link": {"name": "Neural Link", "cost": 1, "max": 10, "desc": "+10% global speed per level"},
-    "quantum_entanglement": {"name": "Quantum Entanglement", "cost": 3, "max": 5, "desc": "+25% rare ore chance"},
-    "void_walker": {"name": "Void Walker", "cost": 5, "max": 3, "desc": "Start at depth 100"},
-    "time_dilation": {"name": "Time Dilation", "cost": 10, "max": 1, "desc": "Offline progress x2"},
-}
-
-ACHIEVEMENTS = {
-    "first_ore": {"name": "First Strike", "desc": "Mine your first ore", "reward": 100},
-    "depth_100": {"name": "Deep Diver", "desc": "Reach depth 100", "reward": 500},
-    "depth_1000": {"name": "Abyssal Explorer", "desc": "Reach depth 1000", "reward": 5000},
-    "millionaire": {"name": "Neural Millionaire", "desc": "Accumulate 1M credits", "reward": 10000},
-    "first_prestige": {"name": "Transcendence", "desc": "Prestige for the first time", "reward": 1000},
-    "all_ores": {"name": "Collector", "desc": "Find every ore type", "reward": 10000},
-    "max_drill": {"name": "Master Miner", "desc": "Max drill power", "reward": 5000},
-}
-
-# ─── Game State ───
-@dataclass
-class GameState:
-    # Resources
-    credits: float = 0
-    lifetime_credits: float = 0
-    ores: Dict[str, int] = field(default_factory=lambda: {k: 0 for k in ORES})
-
-    # Progression
-    depth: int = 0
-    max_depth: int = 0
-    hash_power: float = 1.0
-    efficiency: float = 1.0
-    rare_chance: float = 0.01
-
-    # Upgrades
-    upgrades: Dict[str, int] = field(default_factory=lambda: {k: 0 for k in UPGRADES})
-    prestige_upgrades: Dict[str, int] = field(default_factory=lambda: {k: 0 for k in PRESTIGE_UPGRADES})
-
-    # Prestige
-    prestige_level: int = 0
-    prestige_points: int = 0
-    total_prestiges: int = 0
-
-    # Gameplay
-    auto_mine_rate: float = 0
-    offline_progress: float = 0
-    session_start: float = field(default_factory=time.time)
-    last_save: float = field(default_factory=time.time)
-    playtime: float = 0
-
-    # Achievements
-    achievements: Dict[str, bool] = field(default_factory=lambda: {k: False for k in ACHIEVEMENTS})
-    found_ore_types: set = field(default_factory=set)
-
-    # Statistics
-    total_clicks: int = 0
-    blocks_mined: int = 0
-    artifacts_found: int = 0
-
-    def calculate_hash_power(self) -> float:
-        base = 1.0
-        # Drill power
-        dp_level = self.upgrades.get("drill_power", 0)
-        base *= (1 + dp_level * 0.1)
-
-        # Quantum core
-        qc_level = self.upgrades.get("quantum_core", 0)
-        base *= (2 ** qc_level)
-
-        # Prestige neural link
-        nl_level = self.prestige_upgrades.get("neural_link", 0)
-        base *= (1 + nl_level * 0.1)
-
-        return base
-
-    def calculate_efficiency(self) -> float:
-        base = 1.0
-        de_level = self.upgrades.get("drill_efficiency", 0)
-        base *= (1 + de_level * 0.05)
-        return base
-
-    def calculate_rare_chance(self) -> float:
-        base = 0.01
-        s_level = self.upgrades.get("scanner", 0)
-        base += s_level * 0.02
-        qe_level = self.prestige_upgrades.get("quantum_entanglement", 0)
-        base *= (1 + qe_level * 0.25)
-        return min(base, 0.5)
-
-    def calculate_auto_speed(self) -> float:
-        am_level = self.upgrades.get("auto_mine", 0)
-        return am_level * 0.1 * self.hash_power
-
-    def calculate_depth_bonus(self) -> int:
-        c_level = self.upgrades.get("cooling", 0)
-        vw_level = self.prestige_upgrades.get("void_walker", 0)
-        return c_level * 50 + vw_level * 100
-
-    def get_ore_at_depth(self, depth: int) -> str:
-        available = [k for k, v in ORES.items() if v["depth"] <= depth]
-        if not available:
-            return "neuralite"
-
-        # Weight by rarity and depth
-        weights = []
-        for ore in available:
-            ore_data = ORES[ore]
-            depth_factor = max(1, (depth - ore_data["depth"]) / 100 + 1)
-            rarity_weights = {"common": 100, "uncommon": 30, "rare": 10, "epic": 3, "legendary": 1, "mythic": 0.2}
-            weights.append(rarity_weights[ore_data["rarity"]] * depth_factor)
-
-        return random.choices(available, weights=weights)[0]
-
-    def mine_block(self) -> Dict[str, Any]:
-        ore = self.get_ore_at_depth(self.depth)
-        ore_data = ORES[ore]
-
-        # Calculate yield
-        base_yield = 1
-        yield_mult = self.efficiency
-
-        # Rare find check
-        is_rare = random.random() < self.rare_chance
-        if is_rare:
-            # Try for better ore
-            better_ores = [k for k, v in ORES.items() if v["depth"] > ore_data["depth"] and v["depth"] <= self.depth + 50]
-            if better_ores:
-                ore = random.choice(better_ores)
-                ore_data = ORES[ore]
-                yield_mult *= 2
-
-        amount = int(base_yield * yield_mult * random.uniform(0.8, 1.2))
-        value = amount * ore_data["base_value"] * (1 + self.depth / 1000)
-
-        self.ores[ore] += amount
-        self.credits += value
-        self.lifetime_credits += value
-        self.blocks_mined += 1
-        self.found_ore_types.add(ore)
-
-        # Artifact chance
-        artifact = None
-        if random.random() < 0.001 * (1 + self.depth / 100):
-            artifact = random.choice(["ancient_chip", "quantum_core_fragment", "void_crystal", "temporal_gear"])
-            self.artifacts_found += 1
-
-        return {"ore": ore, "amount": amount, "value": value, "artifact": artifact, "rare": is_rare}
-
-    def can_prestige(self) -> bool:
-        return self.max_depth >= 1000
-
-    def prestige_gain(self) -> int:
-        # Based on max depth and lifetime credits
-        depth_bonus = int(self.max_depth / 100)
-        credit_bonus = int(self.lifetime_credits / 1_000_000)
-        return max(1, depth_bonus + credit_bonus)
-
-    def do_prestige(self):
-        gained = self.prestige_gain()
-        self.prestige_points += gained
-        self.prestige_level += 1
-        self.total_prestiges += 1
-
-        # Reset but keep prestige upgrades
-        self.credits = 0
-        self.depth = 0
-        self.max_depth = 0
-        self.hash_power = 1.0
-        self.efficiency = 1.0
-        self.rare_chance = 0.01
-        self.upgrades = {k: 0 for k in UPGRADES}
-        self.ores = {k: 0 for k in ORES}
-        self.auto_mine_rate = 0
-        self.session_start = time.time()
-
-        # Apply void walker
-        vw = self.prestige_upgrades.get("void_walker", 0)
-        if vw > 0:
-            self.depth = vw * 100
-            self.max_depth = self.depth
-
-        return gained
-
-    def buy_upgrade(self, upgrade_id: str) -> bool:
-        if upgrade_id not in UPGRADES:
-            return False
-        upg = UPGRADES[upgrade_id]
-        level = self.upgrades[upgrade_id]
-        if level >= upg["max_level"]:
-            return False
-
-        cost = int(upg["base_cost"] * (upg["cost_mult"] ** level))
-        if self.credits < cost:
-            return False
-
-        self.credits -= cost
-        self.upgrades[upgrade_id] += 1
-        return True
-
-    def buy_prestige_upgrade(self, upgrade_id: str) -> bool:
-        if upgrade_id not in PRESTIGE_UPGRADES:
-            return False
-        upg = PRESTIGE_UPGRADES[upgrade_id]
-        level = self.prestige_upgrades[upgrade_id]
-        if level >= upg["max"]:
-            return False
-        if self.prestige_points < upg["cost"]:
-            return False
-
-        self.prestige_points -= upg["cost"]
-        self.prestige_upgrades[upgrade_id] += 1
-        return True
-
-    def check_achievements(self):
-        newly_unlocked = []
-
-        if not self.achievements["first_ore"] and self.blocks_mined >= 1:
-            self.achievements["first_ore"] = True
-            newly_unlocked.append("first_ore")
-
-        if not self.achievements["depth_100"] and self.max_depth >= 100:
-            self.achievements["depth_100"] = True
-            newly_unlocked.append("depth_100")
-
-        if not self.achievements["depth_1000"] and self.max_depth >= 1000:
-            self.achievements["depth_1000"] = True
-            newly_unlocked.append("depth_1000")
-
-        if not self.achievements["millionaire"] and self.lifetime_credits >= 1_000_000:
-            self.achievements["millionaire"] = True
-            newly_unlocked.append("millionaire")
-
-        if not self.achievements["first_prestige"] and self.total_prestiges >= 1:
-            self.achievements["first_prestige"] = True
-            newly_unlocked.append("first_prestige")
-
-        if not self.achievements["all_ores"] and len(self.found_ore_types) >= len(ORES):
-            self.achievements["all_ores"] = True
-            newly_unlocked.append("all_ores")
-
-        if not self.achievements["max_drill"] and self.upgrades.get("drill_power", 0) >= UPGRADES["drill_power"]["max_level"]:
-            self.achievements["max_drill"] = True
-            newly_unlocked.append("max_drill")
-
-        # Grant rewards
-        for ach in newly_unlocked:
-            self.credits += ACHIEVEMENTS[ach]["reward"]
-
-        return newly_unlocked
-
-    def to_dict(self) -> Dict:
-        d = asdict(self)
-        d["found_ore_types"] = list(self.found_ore_types)
-        d["last_save"] = time.time()
-        return d
-
-    @classmethod
-    def from_dict(cls, data: Dict) -> "GameState":
-        data["found_ore_types"] = set(data.get("found_ore_types", []))
-        return cls(**data)
 
 
 # ─── Theme & UI helpers ───
@@ -510,12 +227,16 @@ class MinerGame:
         self.messages: List[str] = []
         self.particles: List[Dict] = []
         self.tick_timer = 0
+        self._auto_blocks = 0
+        self._auto_value = 0.0
+        self._auto_depth = 0.0
         self.income_hist = deque(maxlen=120)
         self._inc_t = time.time()
         self._inc_last = None
         self._last_mine = 0.0
         self._geom = (40, 10)
         self._resized = False
+        self.offline_summary = None
 
         # Load save
         self.load_game()
@@ -545,24 +266,22 @@ class MinerGame:
                 pass
 
     def recalculate(self):
-        self.state.hash_power = self.state.calculate_hash_power()
-        self.state.efficiency = self.state.calculate_efficiency()
-        self.state.rare_chance = self.state.calculate_rare_chance()
-        self.state.auto_mine_rate = self.state.calculate_auto_speed()
+        self.state.recalculate()
 
     def apply_offline_progress(self):
         now = time.time()
-        offline_time = now - self.state.last_save
-        if offline_time > 60 and self.state.auto_mine_rate > 0:  # Only if >1 min and have auto-miner
-            # Cap at 24 hours
-            offline_hours = min(offline_time / 3600, 24)
-            td_level = self.state.prestige_upgrades.get("time_dilation", 0)
-            mult = 2 if td_level > 0 else 1
-
-            earned = self.state.auto_mine_rate * offline_hours * 3600 * mult
-            self.state.credits += earned
-            self.state.lifetime_credits += earned
-            self.add_message(f"[green]Welcome back! Earned ${earned:,.0f} while away ({offline_hours:.1f}h)[/]")
+        elapsed = max(0.0, now - self.state.last_save)
+        if elapsed >= CONFIG["offline_min_seconds"] and self.state.auto_mine_rate > 0:
+            seconds = min(elapsed, CONFIG["offline_cap_hours"] * 3600)
+            prev_max = self.state.max_depth
+            self.offline_summary = self.state.advance_auto(seconds, offline=True)
+            self.offline_summary["elapsed"] = elapsed
+            self._after_production(prev_max, self.offline_summary)
+            self.add_message(
+                f"[green]Welcome back! {self.offline_summary['blocks']:,} real blocks mined, "
+                f"+${self.offline_summary['value']:,.0f}, +{self.offline_summary['depth']:,.1f}m[/]"
+            )
+        self.state.last_save = now
 
     def add_message(self, msg: str):
         ts = datetime.now().strftime("%H:%M:%S")
@@ -573,25 +292,20 @@ class MinerGame:
     def save_game(self):
         self.state.playtime += time.time() - self.state.session_start
         self.state.session_start = time.time()
-        self.state.last_save = time.time()
         try:
-            with open(SAVE_PATH, "w") as f:
-                json.dump(self.state.to_dict(), f, indent=2)
+            save_state(self.state, SAVE_PATH)
         except Exception as e:
             self.add_message(f"[red]Save failed: {e}[/]")
 
     def load_game(self):
-        if SAVE_PATH.exists():
-            try:
-                with open(SAVE_PATH, "r") as f:
-                    data = json.load(f)
-                self.state = GameState.from_dict(data)
-                self.add_message("[green]Game loaded successfully[/]")
-            except Exception as e:
-                self.add_message(f"[red]Load failed, starting fresh: {e}[/]")
-                self.state = GameState()
-        else:
+        self.state, status = load_state(SAVE_PATH)
+        if status == "loaded":
+            self.state.session_start = time.time()
+            self.add_message("[green]Game loaded successfully[/]")
+        elif status == "new":
             self.add_message("[cyan]New game started! Press [bold]space[/] to mine[/]")
+        else:
+            self.add_message(f"[red]{status}; starting fresh[/]")
 
     def spawn_particle(self, x: int, y: int, char: str = "✦", color: str = "#00ffff"):
         self.particles.append({
@@ -653,7 +367,7 @@ class MinerGame:
         item("$", self.format_number(st.credits), P["green"])
         if st.prestige_points > 0 and not compact:
             item("pp", str(st.prestige_points), P["purple"])
-        item("depth ", f"{st.depth:,}m", P["cyan"])
+        item("depth ", f"{st.depth:,.0f}m", P["cyan"])
         if not compact:
             item("pow", f"{self.format_number(st.hash_power)} H/s", P["yellow"])
             item("eff", f"{st.efficiency:.2f}x", P["orange"])
@@ -722,7 +436,7 @@ class MinerGame:
                 cells[r][c] = (ch, sty)
 
         for r in range(h):
-            d = st.depth + (r - yd) * M
+            d = int(st.depth) + (r - yd) * M
             row = cells[r]
             if d < 0:  # sky
                 idx = d // M
@@ -760,7 +474,7 @@ class MinerGame:
         # open shaft above the drill + rope
         if cx - half >= gut and cx + half < w:
             for r in range(0, min(yd + 1, h)):
-                d = st.depth + (r - yd) * M
+                d = int(st.depth) + (r - yd) * M
                 if d >= M:
                     for c in range(cx - half, cx + half + 1):
                         cells[r][c] = (" ", None)
@@ -777,7 +491,7 @@ class MinerGame:
         for k, ch in enumerate(" ╲▼╱ " if spin else " ╱▼╲ "):
             put(yd, cx - 2 + k, ch, body)
         put(yd + 1, cx, "▼", mix(body, P["bg"], 0.4))
-        for k, ch in enumerate(f" ◂ {st.depth:,}m"):
+        for k, ch in enumerate(f" ◂ {st.depth:,.0f}m"):
             put(yd, cx + half + 2 + k, ch, f"bold {P['text']}")
 
         # particles
@@ -818,17 +532,18 @@ class MinerGame:
                 lab = Text(no_wrap=True)
                 lab.append("next layer ", P["dim"])
                 lab.append(nxt["name"], nxt["color"])
-                lab.append(f"  {nxt['depth'] - st.depth:,}m", P["dim"])
+                lab.append(f"  {nxt['depth'] - st.depth:,.0f}m", P["dim"])
                 out += [lab, bar(frac, w, P["cyan"], nxt["color"])]
             else:
                 out += [Text("deepest layer reached", P["purple"]), bar(1.0, w, P["blue"], P["purple"])]
 
             lab = Text(no_wrap=True)
             lab.append("prestige ", P["dim"])
-            lab.append(f"{min(st.max_depth, 1000):,}/1,000m", P["text"])
+            target = CONFIG["prestige_depth"]
+            lab.append(f"{min(st.max_depth, target):,.0f}/{target:,}m", P["text"])
             if st.can_prestige():
                 lab.append("  READY", f"bold {P['yellow']}")
-            out += [lab, bar(min(1.0, st.max_depth / 1000), w, P["purple"], P["yellow"])]
+            out += [lab, bar(min(1.0, st.max_depth / target), w, P["purple"], P["yellow"])]
             return out
 
         return card(Dyn(draw), "Telemetry", P["cyan"])
@@ -850,7 +565,8 @@ class MinerGame:
             else:
                 t.add_row(Text.assemble(("◇ ", P["dim"]), (f"???  {ore['depth']:,}m", P["dim"])), "", "")
         t.add_row("", Text("total", P["dim"]), Text(f"${self.format_number(total)}", f"bold {P['green']}"))
-        return card(t, "Inventory", P["purple"])
+        active_artifacts = sum(st.artifacts.values())
+        return card(t, "Inventory", P["purple"], subtitle=f"{active_artifacts} artifacts" if active_artifacts else None)
 
     def render_messages(self):
         def draw(w, h):
@@ -903,7 +619,7 @@ class MinerGame:
             ("level ", P["dim"]), (f"P{st.prestige_level}", f"bold {P['purple']}"),
             ("   points ", P["dim"]), (str(st.prestige_points), f"bold {P['green']}"),
             ("   resets ", P["dim"]), (str(st.total_prestiges), P["text"]),
-            ("   best depth ", P["dim"]), (f"{st.max_depth:,}m", P["cyan"]),
+            ("   best depth ", P["dim"]), (f"{st.max_depth:,.0f}m", P["cyan"]),
         )
         t = Table(box=None, expand=True, padding=(0, 1), header_style=f"bold {P['dim']}")
         t.add_column("", width=1)
@@ -926,7 +642,7 @@ class MinerGame:
         if st.can_prestige():
             button = Text(f"  P  PRESTIGE NOW  +{st.prestige_gain()} PP  ", Style(color=P["bg"], bgcolor=P["yellow"], bold=True))
         else:
-            button = Text(f"locked · reach 1,000m ({st.max_depth:,}m so far)", P["dim"])
+            button = Text(f"locked · reach 1,000m ({st.max_depth:,.0f}m so far)", P["dim"])
         return card(Group(summary, Text(""), t, Text(""), button), "Prestige", P["purple"])
 
     # ── Achievements ──
@@ -963,25 +679,29 @@ class MinerGame:
         economy = kv_table([
             ("lifetime credits", f"${self.format_number(st.lifetime_credits)}"),
             ("income", f"${self.format_number(self._income_now())}/s"),
-            ("auto-mine", f"${st.auto_mine_rate:.1f}/s"),
+            ("auto-mine", f"{st.auto_mine_rate:.2f} blocks/s"),
             ("prestiges", str(st.total_prestiges)),
         ])
         mining = kv_table([
             ("blocks mined", f"{st.blocks_mined:,}"),
             ("artifacts", f"{st.artifacts_found:,}"),
             ("ore types", f"{len(st.found_ore_types)}/{len(ORES)}"),
-            ("max depth", f"{st.max_depth:,}m"),
+            ("max depth", f"{st.max_depth:,.0f}m"),
         ])
         power = kv_table([
             ("hash power", f"{self.format_number(st.hash_power)} H/s"),
             ("efficiency", f"{st.efficiency:.2f}x"),
             ("rare chance", f"{st.rare_chance * 100:.2f}%"),
         ])
+        artifact_rows = [(data["name"], f"x{st.artifacts.get(key, 0)} — {data['desc']}")
+                         for key, data in ARTIFACTS.items() if st.artifacts.get(key, 0)]
+        artifact_list = kv_table(artifact_rows or [("No active artifacts", "mine to discover")])
         g = Table.grid(expand=True, padding=(0, 3))
         g.add_column(ratio=1)
         g.add_column(ratio=1)
         g.add_row(Group(head("Session"), session, Text(""), head("Economy"), economy),
-                  Group(head("Mining"), mining, Text(""), head("Power"), power))
+                  Group(head("Mining"), mining, Text(""), head("Power"), power,
+                        Text(""), head("Artifacts"), artifact_list))
         return card(g, "Stats", P["blue"])
 
     # ── Side detail card (upgrades / prestige / achievements) ──
@@ -1022,7 +742,7 @@ class MinerGame:
                 if st.can_prestige():
                     out.append(Text(f"p  prestige now  (+{st.prestige_gain()} pp)", f"bold {P['yellow']}"))
                 else:
-                    out.append(Text(f"prestige locked  {st.max_depth:,}/1,000m", P["dim"]))
+                    out.append(Text(f"prestige locked  {st.max_depth:,.0f}/1,000m", P["dim"]))
             else:
                 done = sum(1 for v in st.achievements.values() if v)
                 n = len(ACHIEVEMENTS)
@@ -1177,15 +897,13 @@ class MinerGame:
                 self.add_message(f"[bold yellow]PRESTIGE! Gained {gained} prestige points![/]")
                 self.recalculate()
             else:
-                self.add_message("[red]Reach depth 1000m first![/]")
+                self.add_message("[red]Reach 1,000m first![/]")
 
     def mine_click(self):
         prev_max = self.state.max_depth
         self._last_mine = time.time()
-        result = self.state.mine_block()
+        result = self.state.mine_manual()
         self.state.total_clicks += 1
-        self.state.depth += random.randint(1, 3) * max(1, int(self.state.hash_power / 10))
-        self.state.max_depth = max(self.state.max_depth, self.state.depth)
 
         # Visual feedback
         ore = ORES[result["ore"]]
@@ -1194,24 +912,23 @@ class MinerGame:
             self.spawn_particle(ox, oy + 1, random.choice("✦·*"), ore["color"])
         self.particles = self.particles[-150:]
 
-        # Message
-        rare_tag = " [bold yellow]✦ RARE![/]" if result["rare"] else ""
-        artifact_tag = f" [bold magenta]◆ ARTIFACT: {result['artifact']}[/]" if result["artifact"] else ""
+        mined = ", ".join(f"{amount}x {ORES[key]['name']}" for key, amount in result["ores"].items())
+        rare_tag = f" [bold yellow]✦ {result['rare_blocks']} RARE![/]" if result["rare"] else ""
         self.add_message(
-            f"[green]Mined {result['amount']}x {ore['name']}[/] "
-            f"[cyan](${result['value']:,.0f})[/]{rare_tag}{artifact_tag}"
+            f"[green]Mined {mined}[/] [cyan](+${result['value']:,.0f}, "
+            f"+{result['depth']:.2f}m)[/]{rare_tag}"
         )
+        self._after_production(prev_max, result)
 
-        # Check achievements
-        new_ach = self.state.check_achievements()
-        for ach in new_ach:
+    def _after_production(self, prev_max: float, result: Dict[str, Any]):
+        for artifact, amount in result["artifacts"].items():
+            self.add_message(f"[bold magenta]◆ ARTIFACT: {ARTIFACTS[artifact]['name']} x{amount} — {ARTIFACTS[artifact]['desc']}[/]")
+        for ach in self.state.check_achievements():
             self.add_message(f"[bold yellow]★ ACHIEVEMENT UNLOCKED: {ACHIEVEMENTS[ach]['name']}![/] [green]+${ACHIEVEMENTS[ach]['reward']:,}[/]")
-
-        # Depth milestone messages
         if prev_max < 100 <= self.state.max_depth:
             self.add_message("[cyan]Milestone: Reached 100m depth![/]")
-        if prev_max < 1000 <= self.state.max_depth:
-            self.add_message("[bold magenta]Milestone: Reached 1000m! Prestige available![/]")
+        if prev_max < CONFIG["prestige_depth"] <= self.state.max_depth:
+            self.add_message(f"[bold magenta]Milestone: Reached {CONFIG['prestige_depth']}m! Prestige available![/]")
 
     # ─── Utility ───
     def format_number(self, n: float) -> str:
@@ -1243,7 +960,7 @@ class MinerGame:
             self._install_resize_handler()
 
             frame = 1 / 20
-            next_t = time.perf_counter()
+            next_t = last_tick = time.perf_counter()
             with Live(self.make_layout(), console=self.console, screen=True, auto_refresh=False) as live:
                 while self.running:
                     while not self._key_queue.empty():
@@ -1257,16 +974,24 @@ class MinerGame:
                     self.update_particles()
                     self._sample_income()
 
-                    # Auto-mine
-                    if self.state.auto_mine_rate > 0:
-                        self.tick_timer += frame
-                        if self.tick_timer >= 1.0:
-                            self.tick_timer = 0
-                            earned = self.state.auto_mine_rate
-                            self.state.credits += earned
-                            self.state.lifetime_credits += earned
-                            self.state.depth += random.randint(1, 2)
-                            self.state.max_depth = max(self.state.max_depth, self.state.depth)
+                    # Auto-miner performs the same ore, depth, and artifact rolls as clicking.
+                    now = time.perf_counter()
+                    elapsed = max(0.0, now - last_tick)
+                    last_tick = now
+                    prev_max = self.state.max_depth
+                    auto = self.state.advance_auto(elapsed)
+                    if auto["blocks"]:
+                        self._after_production(prev_max, auto)
+                        self._auto_blocks += auto["blocks"]
+                        self._auto_value += auto["value"]
+                        self._auto_depth += auto["depth"]
+                    self.tick_timer += elapsed
+                    if self.tick_timer >= 1.0:
+                        if self._auto_blocks:
+                            self.add_message(f"[dim]Auto:[/] {self._auto_blocks:,} blocks, +${self._auto_value:,.0f}, +{self._auto_depth:.1f}m")
+                        self.tick_timer = 0.0
+                        self._auto_blocks = 0
+                        self._auto_value = self._auto_depth = 0.0
 
                     live.update(self.make_layout(), refresh=True)
                     next_t += frame
