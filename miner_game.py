@@ -11,6 +11,7 @@ import time
 import os
 import sys
 import select
+import signal
 import threading
 import queue
 import termios
@@ -501,6 +502,7 @@ def parse_keys(data: bytes) -> List[str]:
 class MinerGame:
     def __init__(self):
         self.console = Console()
+        self._size = self.console.size
         self.state = GameState()
         self.running = True
         self.current_screen = "main"  # main, upgrades, prestige, achievements, settings
@@ -513,6 +515,7 @@ class MinerGame:
         self._inc_last = None
         self._last_mine = 0.0
         self._geom = (40, 10)
+        self._resized = False
 
         # Load save
         self.load_game()
@@ -522,6 +525,24 @@ class MinerGame:
 
         # Recalculate derived stats
         self.recalculate()
+
+    def _handle_resize(self, signum=None, frame=None):
+        self._resized = True
+
+    def _install_resize_handler(self):
+        if threading.current_thread() is threading.main_thread() and hasattr(signal, "SIGWINCH"):
+            try:
+                self._previous_winch = signal.signal(signal.SIGWINCH, self._handle_resize)
+            except (OSError, ValueError):
+                self._previous_winch = None
+
+    def _restore_resize_handler(self):
+        previous = getattr(self, "_previous_winch", None)
+        if previous is not None and hasattr(signal, "SIGWINCH"):
+            try:
+                signal.signal(signal.SIGWINCH, previous)
+            except (OSError, ValueError):
+                pass
 
     def recalculate(self):
         self.state.hash_power = self.state.calculate_hash_power()
@@ -614,10 +635,11 @@ class MinerGame:
         recent = list(self.income_hist)[-3:]
         return sum(recent) / len(recent) if recent else 0.0
 
-    def render_header(self):
+    def render_header(self, compact: bool = False):
         st = self.state
-        left = gradient("NEURAL MINER", P["cyan"], P["purple"], bold=True)
-        left.append("  DEPTHS", P["dim"])
+        left = gradient("NM" if compact else "NEURAL MINER", P["cyan"], P["purple"], bold=True)
+        if not compact:
+            left.append("  DEPTHS", P["dim"])
         if st.prestige_level > 0:
             left.append(f"  P{st.prestige_level}", Style(color=P["bg"], bgcolor=P["purple"], bold=True))
 
@@ -626,25 +648,37 @@ class MinerGame:
         def item(label, val, color):
             right.append(f"{label} ", P["dim"])
             right.append(val, f"bold {color}")
-            right.append("   ")
+            right.append("  " if compact else "   ")
 
         item("$", self.format_number(st.credits), P["green"])
-        if st.prestige_points > 0:
+        if st.prestige_points > 0 and not compact:
             item("pp", str(st.prestige_points), P["purple"])
-        item("depth", f"{st.depth:,}m", P["cyan"])
-        item("pow", f"{self.format_number(st.hash_power)} H/s", P["yellow"])
-        item("eff", f"{st.efficiency:.2f}x", P["orange"])
+        item("depth ", f"{st.depth:,}m", P["cyan"])
+        if not compact:
+            item("pow", f"{self.format_number(st.hash_power)} H/s", P["yellow"])
+            item("eff", f"{st.efficiency:.2f}x", P["orange"])
         right.rstrip()
 
         g = Table.grid(expand=True)
         g.add_column(ratio=1, no_wrap=True)
         g.add_column(justify="right", no_wrap=True)
         g.add_row(left, right)
+        if compact:
+            return g
         return Panel(g, box=box.ROUNDED, border_style=mix(P["cyan"], P["bg"], 0.55), padding=(0, 1))
 
-    def render_footer(self):
+    def render_footer(self, compact: bool = False):
         tabs = [("1", "Mine", "main"), ("2", "Upgrades", "upgrades"), ("3", "Prestige", "prestige"),
                 ("4", "Achievements", "achievements"), ("5", "Stats", "stats")]
+        if compact:
+            labels = {"main": "Mine", "upgrades": "Up", "prestige": "Prest", "achievements": "Ach", "stats": "Stats"}
+            text = Text(no_wrap=True, overflow="ellipsis")
+            for i, (k, name, scr) in enumerate(tabs):
+                if i:
+                    text.append(" · ", P["dim"])
+                style = Style(color=P["bg"], bgcolor=P["cyan"], bold=True) if scr == self.current_screen else P["dim"]
+                text.append(f"{k} {labels[scr]}", style)
+            return text
         left = Text(no_wrap=True)
         left.append(" ")
         for k, name, scr in tabs:
@@ -1005,8 +1039,28 @@ class MinerGame:
 
     def make_layout(self):
         w, h = self.console.size
-        if w < 80 or h < 26:
-            return Align.center(Text(f"Terminal too small ({w}x{h}) — need at least 80x26", style=P["yellow"]), vertical="middle")
+        self._size = (w, h)
+        if w < 40 or h < 12:
+            return Align.center(Text(f"Terminal too small ({w}x{h}) — need at least 40x12", style=P["yellow"]), vertical="middle")
+
+        compact = w < 60 or h < 20
+        medium = not compact and w < 100
+        if compact:
+            root = Layout()
+            root.split_column(
+                Layout(self.render_header(compact=True), name="header", size=1),
+                Layout(name="body"),
+                Layout(self.render_footer(compact=True), name="footer", size=1),
+            )
+            screens = {
+                "main": self.render_mine_view,
+                "upgrades": self.render_upgrades_screen,
+                "prestige": self.render_prestige_screen,
+                "achievements": self.render_achievements_screen,
+                "stats": self.render_stats_screen,
+            }
+            root["body"].update(screens[self.current_screen]())
+            return root
 
         root = Layout()
         root.split_column(
@@ -1017,11 +1071,20 @@ class MinerGame:
         body = root["body"]
         if self.current_screen == "main":
             body.split_row(Layout(self.render_mine_view(), name="mine", ratio=3), Layout(name="side", ratio=2))
-            root["side"].split_column(
-                Layout(self.render_telemetry(), name="tele", size=8),
-                Layout(self.render_inventory(), name="inv", size=len(ORES) + 3),
-                Layout(self.render_messages(), name="log"),
-            )
+            side = root["side"]
+            if medium:
+                # One stacked telemetry/inventory column; the log yields when space runs out.
+                side.split_column(
+                    Layout(self.render_telemetry(), name="tele", size=6),
+                    Layout(self.render_inventory(), name="inv", size=len(ORES) + 3),
+                    Layout(self.render_messages(), name="log"),
+                )
+            else:
+                side.split_column(
+                    Layout(self.render_telemetry(), name="tele", size=8),
+                    Layout(self.render_inventory(), name="inv", size=len(ORES) + 3),
+                    Layout(self.render_messages(), name="log"),
+                )
         else:
             screens = {
                 "upgrades": self.render_upgrades_screen,
@@ -1177,6 +1240,7 @@ class MinerGame:
             if is_tty:
                 tty.setcbreak(fd)  # keeps Ctrl+C working, no echo, no line buffering
             threading.Thread(target=self._input_loop, args=(fd,), daemon=True).start()
+            self._install_resize_handler()
 
             frame = 1 / 20
             next_t = time.perf_counter()
@@ -1184,6 +1248,11 @@ class MinerGame:
                 while self.running:
                     while not self._key_queue.empty():
                         self.handle_key(self._key_queue.get_nowait())
+
+                    if self._resized or self.console.size != self._size:
+                        self._resized = False
+                        self._size = self.console.size
+                        live.update(self.make_layout(), refresh=True)
 
                     self.update_particles()
                     self._sample_income()
@@ -1206,6 +1275,7 @@ class MinerGame:
             pass
         finally:
             self.running = False
+            self._restore_resize_handler()
             if old_term is not None:
                 termios.tcsetattr(fd, termios.TCSADRAIN, old_term)
 
