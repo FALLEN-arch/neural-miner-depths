@@ -3,7 +3,8 @@ import random
 
 import pytest
 
-from neural_miner.core import CONFIG, UPGRADES, GameState
+from neural_miner.config import CONFIG, UPGRADES
+from neural_miner.core import GameState
 
 
 def test_base_stats():

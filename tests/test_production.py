@@ -3,7 +3,8 @@ import random
 
 import pytest
 
-from neural_miner.core import ARTIFACTS, CONFIG, ORES, GameState
+from neural_miner.config import ARTIFACTS, CONFIG, ORES
+from neural_miner.core import GameState
 
 
 def test_mine_block_returns_result_shape():

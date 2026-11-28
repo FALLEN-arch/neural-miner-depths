@@ -3,7 +3,8 @@ import random
 
 import pytest
 
-from neural_miner.core import CONFIG, GameState
+from neural_miner.config import CONFIG
+from neural_miner.core import GameState
 
 
 def _auto_state(level=4):

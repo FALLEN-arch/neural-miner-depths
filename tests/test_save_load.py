@@ -4,7 +4,9 @@ import os
 
 import pytest
 
-from neural_miner.core import CONFIG, GameState, load_state, save_state
+from neural_miner.config import CONFIG
+from neural_miner.core import GameState
+from neural_miner.save import load_state, save_state
 
 
 def test_roundtrip_basic(tmp_path):

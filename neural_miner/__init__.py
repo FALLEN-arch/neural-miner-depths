@@ -1,5 +1,6 @@
-"""Neural Miner's dependency-free game core."""
+"""Neural Miner: Depths — a terminal idle mining game."""
 
-from .core import GameState
+VERSION = "1.0.0"
+__version__ = VERSION
 
-__all__ = ["GameState"]
+__all__ = ["VERSION", "__version__"]

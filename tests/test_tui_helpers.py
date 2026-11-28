@@ -4,9 +4,11 @@ import io
 import pytest
 from rich.console import Console
 
-import neural_miner.tui as tui
-from neural_miner.tui import (
-    ASCII_GLYPHS, MinerGame, ascii_text, color_capability, glyph, parse_keys,
+import neural_miner.tui.theme as tui
+from neural_miner.tui.game import MinerGame
+from neural_miner.tui.input import parse_keys
+from neural_miner.tui.theme import (
+    ASCII_GLYPHS, ascii_text, color_capability, glyph,
 )
 
 

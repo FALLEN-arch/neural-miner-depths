@@ -13,16 +13,21 @@ if _REPO not in sys.path:
 @pytest.fixture(autouse=True)
 def _isolate_save(tmp_path, monkeypatch):
     """Point every test at a throwaway save path and neutralize env overrides."""
-    import neural_miner.core as core
-    import neural_miner.tui as tui
+    import neural_miner.save as save
+    import neural_miner.tui.game as game
+    import neural_miner.tui.theme as theme
 
-    save = tmp_path / "save.json"
-    monkeypatch.setattr(core, "SAVE_PATH", save)
-    monkeypatch.setattr(tui, "SAVE_PATH", save)
+    path = tmp_path / "save.json"
+    monkeypatch.setattr(save, "SAVE_PATH", path)
+    monkeypatch.setattr(game, "SAVE_PATH", path)
     monkeypatch.delenv("NEURAL_MINER_ASCII", raising=False)
     monkeypatch.delenv("NO_COLOR", raising=False)
     monkeypatch.delenv("COLORTERM", raising=False)
     # Reset mutable module globals between tests.
-    monkeypatch.setattr(tui, "ASCII_MODE", False)
-    monkeypatch.setattr(tui, "P", tui.BASE_PALETTE.copy())
-    yield save
+    monkeypatch.setattr(theme, "ASCII_MODE", False)
+    # Restore the palette in place: other modules hold a `from .theme import P`
+    # binding, so rebinding theme.P would leave them on the stale dict.
+    original = dict(theme.P)
+    yield path
+    theme.P.clear()
+    theme.P.update(original)

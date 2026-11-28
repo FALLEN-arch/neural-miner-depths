@@ -1,7 +1,8 @@
 """Prestige: gating, point gain, reset semantics."""
 import pytest
 
-from neural_miner.core import ARTIFACTS, CONFIG, ORES, UPGRADES, GameState
+from neural_miner.config import ARTIFACTS, CONFIG, ORES, UPGRADES
+from neural_miner.core import GameState
 
 
 def test_cannot_prestige_below_depth():

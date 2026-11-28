@@ -1,7 +1,8 @@
 """Achievement unlocking and reward grants."""
 import pytest
 
-from neural_miner.core import ACHIEVEMENTS, CONFIG, ORES, UPGRADES, GameState
+from neural_miner.config import ACHIEVEMENTS, CONFIG, ORES, UPGRADES
+from neural_miner.core import GameState
 
 
 def test_first_ore_achievement():

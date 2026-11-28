@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "neural-miner"
+version = "1.0.0"
+description = "Neural Miner: Depths — a Rich-based terminal idle mining game"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+dependencies = ["rich>=10.0"]
+
+[project.optional-dependencies]
+dev = ["pytest>=7.0"]
+
+[project.scripts]
+neural-miner = "neural_miner.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["neural_miner*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
