@@ -43,7 +43,7 @@ pkg install python git
 pip install rich
 git clone <your-repo-url> neural-miner
 cd neural-miner
-python miner_game.py
+python -m neural_miner
 ```
 
 ### Debian / Ubuntu
@@ -54,7 +54,7 @@ sudo apt install python3 python3-pip git
 pip3 install rich          # or: sudo apt install python3-rich
 git clone <your-repo-url> neural-miner
 cd neural-miner
-python3 miner_game.py
+python3 -m neural_miner
 ```
 
 ### Arch Linux
@@ -64,7 +64,7 @@ sudo pacman -S python python-pip git
 pip install rich           # or: sudo pacman -S python-rich
 git clone <your-repo-url> neural-miner
 cd neural-miner
-python miner_game.py
+python -m neural_miner
 ```
 
 ### Fedora
@@ -74,7 +74,7 @@ sudo dnf install python3 python3-pip git
 pip3 install rich
 git clone <your-repo-url> neural-miner
 cd neural-miner
-python3 miner_game.py
+python3 -m neural_miner
 ```
 
 ### macOS
@@ -86,7 +86,7 @@ brew install python git
 pip3 install rich
 git clone <your-repo-url> neural-miner
 cd neural-miner
-python3 miner_game.py
+python3 -m neural_miner
 ```
 
 ### A virtual environment (recommended anywhere)
@@ -95,7 +95,7 @@ python3 miner_game.py
 python3 -m venv .venv
 source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install rich
-python miner_game.py
+python -m neural_miner
 ```
 
 ## Run
@@ -103,9 +103,9 @@ python miner_game.py
 Any of these entry points works:
 
 ```sh
-python miner_game.py          # backwards-compatible launcher
-python -m neural_miner        # package module form
-python neural_miner/tui.py    # direct script
+python -m neural_miner       # package module form
+python -m neural_miner.cli   # CLI entry point
+neural-miner                  # installed script (after pip install -e .)
 ```
 
 ### Options
@@ -115,6 +115,8 @@ python neural_miner/tui.py    # direct script
 | `--ascii` | Force ASCII-only glyphs (also `NEURAL_MINER_ASCII=1`) |
 | `--reset` | Start fresh; the old save is kept as a `.backup-<ts>` file |
 | `--help`  | Show usage |
+
+These flags work with all entry points: `python -m neural_miner`, `python -m neural_miner.cli`, or the installed `neural-miner` script.
 
 Color is auto-detected from your terminal. Set `NO_COLOR` to disable color,
 `COLORTERM=truecolor` for 24-bit color.
@@ -151,17 +153,33 @@ The package layout:
 
 ```
 neural-miner/
-├── miner_game.py          # thin launcher (any entry point works)
 ├── neural_miner/
-│   ├── __init__.py        # exports GameState
+│   ├── __init__.py        # exports version
 │   ├── __main__.py        # `python -m neural_miner`
-│   ├── core.py            # pure game state, economy, persistence (no Rich)
-│   └── tui.py             # Rich TUI, input, rendering, game loop
+│   ├── cli.py             # CLI entry point
+│   ├── config.py          # game balance & constants
+│   ├── save.py            # atomic save/load
+│   ├── core/              # dependency-free game core
+│   │   ├── __init__.py    # exports GameState
+│   │   ├── state.py       # GameState dataclass
+│   │   ├── economy.py     # derived stats, upgrades
+│   │   ├── production.py  # mining, ore, artifacts
+│   │   ├── achievements.py
+│   │   └── prestige.py
+│   └── tui/               # Rich TUI (only module using Rich)
+│       ├── __init__.py
+│       ├── game.py        # MinerGame, main loop
+│       ├── input.py       # key parsing, input handling
+│       ├── layout.py      # responsive layout tiers
+│       ├── screens.py     # all render_* methods
+│       ├── shaft.py       # mine shaft renderer
+│       └── theme.py       # palette, ASCII fallback
 └── tests/                 # pytest suite (economy, production, saves, TUI)
 ```
 
-`core.py` is dependency-free (standard library only) so the economy and save
-logic can be tested headlessly. `tui.py` is the only module that imports Rich.
+The `core/` package is dependency-free (standard library only) so the economy,
+save logic, and production can be tested headlessly. The `tui/` package is the
+only module that imports Rich.
 
 ## License
 
