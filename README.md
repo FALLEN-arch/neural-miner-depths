@@ -1,8 +1,26 @@
 # Neural Miner: Depths
 
+[![Python](https://img.shields.io/badge/python-3.9+-blue?logo=python&logoColor=white)](https://www.python.org/)
+
 A terminal idle mining game built with [Rich](https://github.com/Textualize/rich).
 
 Dig deeper, collect ore, buy upgrades, find artifacts, and prestige — all in your terminal. Pure single-player: no network, no crypto, no accounts.
+
+## Table of Contents
+
+- [About](#about)
+- [Features](#features)
+- [Requirements](#requirements)
+- [Installation](#installation)
+- [Usage](#usage)
+- [Controls](#controls)
+- [Save](#save)
+- [Development](#development)
+- [License](#license)
+
+## About
+
+Neural Miner: Depths is a single-player terminal idle mining game. Mine blocks manually or automatically, purchase upgrades, unlock achievements, collect artifacts, and prestige for permanent bonuses — all through a Rich-based terminal user interface. The game core is dependency-free so the economy and production logic can be tested headlessly.
 
 ## Features
 
@@ -10,13 +28,13 @@ Dig deeper, collect ore, buy upgrades, find artifacts, and prestige — all in y
 - **Upgrades** — drill power, auto-mining, and credit multipliers
 - **Prestige** — reset for prestige points and permanent bonuses
 - **Achievements** — unlock milestones for credit rewards
-- **Artifacts** — find and collect items that boost production
+- **Artifacts** — find and collect production-boosting items
 - **Responsive TUI** — Rich-based interface with ASCII fallback and themes
 
 ## Requirements
 
 - Python **3.9+**
-- [`rich`](https://pypi.org/project/rich/) — the only runtime dependency (declared in `pyproject.toml`)
+- [`rich`](https://pypi.org/project/rich/) — the only runtime dependency, declared in `pyproject.toml`
 
 ## Installation
 
@@ -111,7 +129,7 @@ python -m pip install .
 python -m neural_miner
 ```
 
-## Run
+## Usage
 
 ```sh
 python -m neural_miner       # package module form
@@ -197,3 +215,26 @@ only module that imports Rich.
 
 No `LICENSE` file is included in this repository. No license is granted;
 all rights are reserved by default.
+
+> **License under consideration:** The maintainer is evaluating **GPL-3.0-or-later**
+> so that the project and any distributed modifications remain open source.
+> See the [GPL-3.0-or-later evaluation](#gpl-30-or-later-evaluation) below for
+> implications and dependency compatibility. No `LICENSE` file will be added
+> until explicitly approved.
+
+### GPL-3.0-or-later evaluation
+
+**What it means.** GPL-3.0-or-later is a strong copyleft license. Anyone who
+distributes a modified version of Neural Miner must also make the complete
+source code of their modified version available under GPL-3.0-or-later. This
+ensures the game and all derivative works remain open source.
+
+**Third-party dependencies.** The only runtime dependency is `rich>=10.0`
+(MIT licensed), and the only dev dependency is `pytest>=7.0` (MIT licensed).
+Both MIT and GPL-3.0 are compatible: the libraries keep their own MIT terms,
+while the combined work (Neural Miner) would be distributed under GPL-3.0-or-later.
+There are no images, fonts, or other non-code assets in the repository.
+
+**No action taken.** No `LICENSE` file has been created or changed. The
+maintainer must explicitly approve GPL-3.0-or-later before a `LICENSE` file is
+added to the repository.
