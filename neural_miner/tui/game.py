@@ -63,6 +63,8 @@ class MinerGame(ScreensMixin, LayoutMixin, ShaftMixin, InputMixin):
         self._resized = False
         self.offline_summary = None
         self.offline_summary_visible = False
+        # App-run session clock; state.session_start is reset by autosave bookkeeping.
+        self.session_started = time.time()
         self.toast = None
         self.toast_queue = deque()
         self._last_autosave = time.monotonic()
@@ -142,8 +144,8 @@ class MinerGame(ScreensMixin, LayoutMixin, ShaftMixin, InputMixin):
         if len(self.messages) > 50:
             self.messages = self.messages[-50:]
 
-    def queue_toast(self, text: str, duration: float = 5.0):
-        self.toast_queue.append({"text": text, "duration": duration})
+    def queue_toast(self, text: str, duration: float = 5.0, label: str = "Achievement"):
+        self.toast_queue.append({"text": text, "duration": duration, "label": label})
 
     def current_toast(self):
         """Return one transient achievement toast, advancing the queue on expiry."""
@@ -248,10 +250,17 @@ class MinerGame(ScreensMixin, LayoutMixin, ShaftMixin, InputMixin):
         for ore in ORES.values():
             if prev_max < ore["depth"] <= self.state.max_depth and ore["depth"] > 0:
                 self.add_message(f"[bold {ore['color']}]Layer discovered: {ore['name']}![/]")
+                self.queue_toast(ore["name"], duration=6.0, label="Layer discovered")
         if prev_max < CONFIG["prestige_depth"] <= self.state.max_depth:
             self.add_message(f"[bold magenta]Milestone: Reached {CONFIG['prestige_depth']}m! Prestige available![/]")
 
     # ─── Utility ───
+    def format_power(self, n: float) -> str:
+        """Hash-power display: keep one decimal under 1K so small bonuses stay visible."""
+        if n < 1000:
+            return f"{n:,.1f}"
+        return self.format_number(n)
+
     def format_number(self, n: float) -> str:
         """Compact smooth notation: full digits under 1K, then 3 significant digits."""
         if n < 1000:
@@ -337,7 +346,7 @@ class MinerGame(ScreensMixin, LayoutMixin, ShaftMixin, InputMixin):
                         self._auto_depth += auto["depth"]
                     self.tick_timer += elapsed
                     self._maybe_autosave()
-                    if self.tick_timer >= 1.0:
+                    if self.tick_timer >= 10.0:  # throttled: 1s spam buried event messages
                         if self._auto_blocks:
                             self.add_message(f"[dim]Auto:[/] {self._auto_blocks:,} blocks, +${self._auto_value:,.0f}, +{self._auto_depth:.1f}m")
                         self.tick_timer = 0.0

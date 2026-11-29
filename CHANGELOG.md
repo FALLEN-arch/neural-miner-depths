@@ -15,6 +15,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `cli.py`: removed redundant `Path()` wrapper (`SAVE_PATH` is already a `pathlib.Path`)
 - `docs/research/README.md`: removed placeholder date and missing `HANDOFF.md` reference
 
+## [1.2.1]
+
+### Fixed
+- Inventory now prices held ore with the same depth scale and ore-value multiplier as actual mining, instead of base value
+- Ore-layer discovery messages are no longer buried by auto-miner log spam: the auto log is throttled to every 10s and discoveries raise a header toast
+- Stats "this session" timer now measures the real app session instead of time since the last autosave
+- Hash power below 1,000 shows one decimal (e.g. `pow 1.4 H/s`) so small drill bonuses are visible
+
 ## [1.2.0]
 
 ### Added

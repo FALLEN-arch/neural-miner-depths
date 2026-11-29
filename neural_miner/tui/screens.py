@@ -64,13 +64,14 @@ class ScreensMixin:
             item("pp", str(st.prestige_points), P["purple"])
         item("depth ", f"{st.depth:,.0f}m", P["cyan"])
         if not compact:
-            item("pow", f"{self.format_number(st.hash_power)} H/s", P["yellow"])
+            item("pow", f"{self.format_power(st.hash_power)} H/s", P["yellow"])
             item("eff", f"{st.efficiency:.2f}x", P["orange"])
         right.rstrip()
         toast = self.current_toast()
         if toast:
+            label = toast.get("label", "Achievement")
             right = Text(
-                f"{glyph('★', '*')} Achievement: {toast['text']}",
+                f"{glyph('★', '*')} {label}: {toast['text']}",
                 style=f"bold {P['yellow']}", no_wrap=True,
                 overflow="crop" if theme.ASCII_MODE else "ellipsis",
             )
@@ -84,7 +85,7 @@ class ScreensMixin:
             return g
         return Panel(
             g,
-            title=Text(" Achievement unlocked ", f"bold {P['yellow']}") if toast else None,
+            title=Text(f" {toast.get('label', 'Achievement')} ", f"bold {P['yellow']}") if toast else None,
             box=box.ASCII if theme.ASCII_MODE else box.ROUNDED,
             border_style=P["yellow"] if toast else mix(P["cyan"], P["bg"], 0.55),
             padding=(0, 1),
@@ -180,10 +181,12 @@ class ScreensMixin:
         t.add_column(justify="right", no_wrap=True)
         t.add_column(justify="right", no_wrap=True)
         total = 0
+        # Value held uses the same pricing as mining: depth scale x ore-value multiplier.
+        unit_mult = (1 + max(0.0, st.depth) / CONFIG["value_depth_scale"]) * st.calculate_value_mult()
         for oid, ore in ORES.items():
             n = st.ores.get(oid, 0)
             if n > 0 or oid in st.found_ore_types:
-                val = n * ore["base_value"]
+                val = n * ore["base_value"] * unit_mult
                 total += val
                 t.add_row(Text.assemble((glyph("◆ ", "* "), ore["color"]), (ore["name"], P["text"])),
                           Text(f"{n:,}", P["green"]), Text(f"${self.format_number(val)}", P["yellow"]))
@@ -297,7 +300,7 @@ class ScreensMixin:
             return Text(s, f"bold {P['cyan']}")
 
         session = kv_table([
-            ("this session", self.format_time(now - st.session_start)),
+            ("this session", self.format_time(now - self.session_started)),
             ("total playtime", self.format_time(st.playtime + now - st.session_start)),
             ("clicks", f"{st.total_clicks:,}"),
         ])
@@ -315,7 +318,7 @@ class ScreensMixin:
             ("max depth", f"{st.max_depth:,.0f}m"),
         ])
         power = kv_table([
-            ("hash power", f"{self.format_number(st.hash_power)} H/s"),
+            ("hash power", f"{self.format_power(st.hash_power)} H/s"),
             ("efficiency", f"{st.efficiency:.2f}x"),
             ("ore value", f"{st.calculate_value_mult():.2f}x"),
             ("rare chance", f"{st.rare_chance * 100:.2f}%"),
