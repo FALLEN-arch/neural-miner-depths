@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "neural-miner"
-version = "1.0.0"
+version = "1.2.0"
 description = "Neural Miner: Depths — a Rich-based terminal idle mining game"
 readme = "README.md"
 requires-python = ">=3.9"
@@ -12,7 +12,7 @@ license = { file = "LICENSE" }
 dependencies = ["rich>=10.0"]
 
 [project.optional-dependencies]
-dev = ["pytest>=7.0"]
+dev = ["pytest>=7.0", "ruff>=0.4"]
 
 [project.scripts]
 neural-miner = "neural_miner.cli:main"
@@ -22,3 +22,31 @@ include = ["neural_miner*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py39"
+line-length = 120
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle errors
+    "W",   # pycodestyle warnings
+    "F",   # pyflakes
+    "I",   # import sorting
+    "B",   # flake8-bugbear
+    "C4",  # flake8-comprehensions
+    "SIM", # flake8-simplify
+    "RUF", # ruff-specific
+]
+ignore = [
+    "E501",  # dense TUI/data tables are kept on single lines by convention
+]
+
+[tool.ruff.lint.per-file-ignores]
+# save.py deliberately catches broad exceptions to preserve corrupt saves.
+"neural_miner/save.py" = ["BLE001"]
+# ASCII art and box glyphs are intentional non-ASCII strings.
+"neural_miner/tui/theme.py" = ["RUF001"]
+"neural_miner/tui/shaft.py" = ["RUF001"]
+# The simulator mirrors game-core call patterns for realism.
+"tools/simulate.py" = ["E402"]

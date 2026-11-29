@@ -40,6 +40,22 @@ class AchievementsMixin:
             self.achievements["max_drill"] = True
             newly_unlocked.append("max_drill")
 
+        if not self.achievements["trench"] and self.max_depth >= 5000:
+            self.achievements["trench"] = True
+            newly_unlocked.append("trench")
+
+        if not self.achievements["relic_hunter"] and self.artifacts_found >= 25:
+            self.achievements["relic_hunter"] = True
+            newly_unlocked.append("relic_hunter")
+
+        if not self.achievements["cycle_master"] and self.total_prestiges >= 5:
+            self.achievements["cycle_master"] = True
+            newly_unlocked.append("cycle_master")
+
+        if not self.achievements["billionaire"] and self.lifetime_credits >= 1_000_000_000:
+            self.achievements["billionaire"] = True
+            newly_unlocked.append("billionaire")
+
         # Grant rewards
         for ach in newly_unlocked:
             self.credits += ACHIEVEMENTS[ach]["reward"]

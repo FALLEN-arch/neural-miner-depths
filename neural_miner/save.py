@@ -9,7 +9,6 @@ import time
 from pathlib import Path
 from typing import Optional, Tuple
 
-from .config import CONFIG
 from .core.state import GameState
 
 SAVE_PATH = Path.home() / ".neural_miner_save.json"

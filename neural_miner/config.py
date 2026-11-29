@@ -31,18 +31,22 @@ CONFIG = {
     "prestige_credit_pp": 5_000_000,
     "prestige_credit_cap": 20,
     "artifact_effects": {"ancient_chip": 0.05, "quantum_core_fragment": 0.10,
-                         "void_crystal": 0.25, "temporal_gear": 0.10},
+                         "void_crystal": 0.25, "temporal_gear": 0.10,
+                         "resonant_geode": 0.15},
     "upgrade_costs": {
         "drill_power": (15, 1.38), "drill_efficiency": (40, 1.50),
         "cooling": (100, 1.55), "scanner": (150, 1.65),
         "auto_mine": (400, 1.80), "quantum_core": (250_000, 2.80),
-        "void_reactor": (60_000, 3.50),
+        "void_reactor": (60_000, 3.50), "value_amplifier": (2_500, 1.62),
+        "overclock": (25_000, 2.20),
     },
     "prestige_costs": {"neural_link": 1, "quantum_entanglement": 3,
-                       "void_walker": 5, "time_dilation": 10},
+                       "void_walker": 5, "time_dilation": 10, "momentum": 8},
     "achievement_rewards": {"first_ore": 50, "depth_100": 300, "depth_1000": 5000,
                             "millionaire": 10_000, "first_prestige": 1000,
-                            "all_ores": 10_000, "max_drill": 5000},
+                            "all_ores": 10_000, "max_drill": 5000,
+                            "trench": 50_000, "relic_hunter": 25_000,
+                            "cycle_master": 100_000, "billionaire": 250_000},
     "ores": {
         "neuralite": {"name": "Neuralite", "base_value": 1, "color": "#00ffff", "rarity": "common", "depth": 0},
         "quantum": {"name": "Quantum Crystal", "base_value": 6, "color": "#ff00ff", "rarity": "uncommon", "depth": 25},
@@ -50,6 +54,7 @@ CONFIG = {
         "temporal": {"name": "Temporal Shard", "base_value": 180, "color": "#ff6600", "rarity": "epic", "depth": 500},
         "asymptotic": {"name": "Asymptotic Core", "base_value": 900, "color": "#ffff00", "rarity": "legendary", "depth": 1000},
         "singularity": {"name": "Singularity Fragment", "base_value": 5000, "color": "#ff0088", "rarity": "mythic", "depth": 2500},
+        "omega": {"name": "Omega Lattice", "base_value": 30_000, "color": "#00ff88", "rarity": "exotic", "depth": 5000},
     },
 }
 ORES = CONFIG["ores"]
@@ -62,6 +67,8 @@ UPGRADES = {
     "auto_mine": {"name": "Auto-Miner", "base_cost": CONFIG["upgrade_costs"]["auto_mine"][0], "cost_mult": CONFIG["upgrade_costs"]["auto_mine"][1], "max_level": 10, "effect": "auto_speed", "desc": "Real blocks while online/offline"},
     "quantum_core": {"name": "Quantum Core", "base_cost": CONFIG["upgrade_costs"]["quantum_core"][0], "cost_mult": CONFIG["upgrade_costs"]["quantum_core"][1], "max_level": 5, "effect": "quantum_boost", "desc": "x2 mining speed per level"},
     "void_reactor": {"name": "Void Reactor", "base_cost": CONFIG["upgrade_costs"]["void_reactor"][0], "cost_mult": CONFIG["upgrade_costs"]["void_reactor"][1], "max_level": 3, "effect": "void_boost", "desc": "x5 void+ ore weight per level"},
+    "value_amplifier": {"name": "Value Amplifier", "base_cost": CONFIG["upgrade_costs"]["value_amplifier"][0], "cost_mult": CONFIG["upgrade_costs"]["value_amplifier"][1], "max_level": 20, "effect": "ore_value", "desc": "+15% ore value per level"},
+    "overclock": {"name": "Overclock Module", "base_cost": CONFIG["upgrade_costs"]["overclock"][0], "cost_mult": CONFIG["upgrade_costs"]["overclock"][1], "max_level": 15, "effect": "auto_mult", "desc": "+25% auto-miner speed per level"},
 }
 
 PRESTIGE_UPGRADES = {
@@ -69,6 +76,7 @@ PRESTIGE_UPGRADES = {
     "quantum_entanglement": {"name": "Quantum Entanglement", "cost": CONFIG["prestige_costs"]["quantum_entanglement"], "max": 5, "desc": "+25% rare ore chance"},
     "void_walker": {"name": "Void Walker", "cost": CONFIG["prestige_costs"]["void_walker"], "max": 3, "desc": "Start 100m deeper per level"},
     "time_dilation": {"name": "Time Dilation", "cost": CONFIG["prestige_costs"]["time_dilation"], "max": 1, "desc": "Offline progress x2"},
+    "momentum": {"name": "Momentum", "cost": CONFIG["prestige_costs"]["momentum"], "max": 5, "desc": "+20% depth progress per level"},
 }
 
 ACHIEVEMENTS = {
@@ -79,6 +87,10 @@ ACHIEVEMENTS = {
     "first_prestige": {"name": "Transcendence", "desc": "Prestige for the first time", "reward": CONFIG["achievement_rewards"]["first_prestige"]},
     "all_ores": {"name": "Collector", "desc": "Find every ore type", "reward": CONFIG["achievement_rewards"]["all_ores"]},
     "max_drill": {"name": "Master Miner", "desc": "Max drill power", "reward": CONFIG["achievement_rewards"]["max_drill"]},
+    "trench": {"name": "Trench Walker", "desc": "Reach depth 5,000", "reward": CONFIG["achievement_rewards"]["trench"]},
+    "relic_hunter": {"name": "Relic Hunter", "desc": "Find 25 artifacts in total", "reward": CONFIG["achievement_rewards"]["relic_hunter"]},
+    "cycle_master": {"name": "Cycle Master", "desc": "Prestige 5 times", "reward": CONFIG["achievement_rewards"]["cycle_master"]},
+    "billionaire": {"name": "Credit Singularity", "desc": "Accumulate 1B lifetime credits", "reward": CONFIG["achievement_rewards"]["billionaire"]},
 }
 
 ARTIFACTS = {
@@ -86,4 +98,5 @@ ARTIFACTS = {
     "quantum_core_fragment": {"name": "Core Fragment", "desc": "+10% ore yield each (max 10)"},
     "void_crystal": {"name": "Void Crystal", "desc": "+25% void+ ore weight each (max 10)"},
     "temporal_gear": {"name": "Temporal Gear", "desc": "+10% offline speed each (max 10)"},
+    "resonant_geode": {"name": "Resonant Geode", "desc": "+15% depth progress each (max 10)"},
 }

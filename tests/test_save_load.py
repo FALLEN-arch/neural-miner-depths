@@ -3,7 +3,6 @@
 
 """Save/load round-trips, nested-settings merge, corruption recovery."""
 import json
-import os
 
 import pytest
 
@@ -107,7 +106,7 @@ def test_corrupt_then_new_save_works(tmp_path):
     p.write_text("garbage")
     load_state(p)  # backs up
     save_state(GameState(), p)
-    state, status = load_state(p)
+    _state, status = load_state(p)
     assert status == "loaded"
 
 

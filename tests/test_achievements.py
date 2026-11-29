@@ -2,7 +2,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 """Achievement unlocking and reward grants."""
-import pytest
 
 from neural_miner.config import ACHIEVEMENTS, CONFIG, ORES, UPGRADES
 from neural_miner.core import GameState

@@ -14,7 +14,7 @@ class ProductionMixin:
     """Mining, auto-mining, and offline accumulation. Mixed into GameState."""
 
     def _ore_weights(self, depth: float) -> List[Tuple[str, float]]:
-        rarity = {"common": 100, "uncommon": 30, "rare": 10, "epic": 3, "legendary": 1, "mythic": 0.2}
+        rarity = {"common": 100, "uncommon": 30, "rare": 10, "epic": 3, "legendary": 1, "mythic": 0.2, "exotic": 0.05}
         void_mult = 5 ** self.upgrades.get("void_reactor", 0)
         void_mult *= 1 + min(self.artifacts.get("void_crystal", 0), CONFIG["artifact_max_stacks"]) * CONFIG["artifact_effects"]["void_crystal"]
         weighted = []
@@ -65,7 +65,7 @@ class ProductionMixin:
                 return
             expected = blocks * self.efficiency * multiplier * rng.uniform(1 - variance, 1 + variance)
             amount = self.expected_roll(expected, rng, minimum=blocks)
-            value = amount * ORES[ore]["base_value"] * depth_value
+            value = amount * ORES[ore]["base_value"] * depth_value * self.calculate_value_mult()
             result["ores"][ore] = result["ores"].get(ore, 0) + amount
             result["value"] += value
             self.ores[ore] = self.ores.get(ore, 0) + amount
@@ -79,6 +79,7 @@ class ProductionMixin:
             rare = self._binomial(blocks, self.rare_chance, rng)
             normal = blocks - rare
             result["rare_blocks"] += rare
+            self.rare_blocks += rare
             add_ore(base_ore, normal, 1.0)
             better = [k for k, v in ORES.items()
                       if v["depth"] > ORES[base_ore]["depth"] and v["depth"] <= self.depth + 50]

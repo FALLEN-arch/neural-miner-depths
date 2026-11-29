@@ -8,7 +8,12 @@ from dataclasses import asdict, dataclass, field, fields
 from typing import Any, Dict
 
 from ..config import (
-    ACHIEVEMENTS, ARTIFACTS, CONFIG, ORES, PRESTIGE_UPGRADES, UPGRADES,
+    ACHIEVEMENTS,
+    ARTIFACTS,
+    CONFIG,
+    ORES,
+    PRESTIGE_UPGRADES,
+    UPGRADES,
 )
 from .achievements import AchievementsMixin
 from .economy import EconomyMixin
@@ -22,7 +27,7 @@ class GameState(ProductionMixin, EconomyMixin, PrestigeMixin, AchievementsMixin)
     credits: float = 0
     lifetime_credits: float = 0
     run_credits: float = 0
-    ores: Dict[str, int] = field(default_factory=lambda: {k: 0 for k in ORES})
+    ores: Dict[str, int] = field(default_factory=lambda: dict.fromkeys(ORES, 0))
 
     # Progression
     depth: float = 0.0
@@ -32,8 +37,8 @@ class GameState(ProductionMixin, EconomyMixin, PrestigeMixin, AchievementsMixin)
     rare_chance: float = 0.01
 
     # Upgrades
-    upgrades: Dict[str, int] = field(default_factory=lambda: {k: 0 for k in UPGRADES})
-    prestige_upgrades: Dict[str, int] = field(default_factory=lambda: {k: 0 for k in PRESTIGE_UPGRADES})
+    upgrades: Dict[str, int] = field(default_factory=lambda: dict.fromkeys(UPGRADES, 0))
+    prestige_upgrades: Dict[str, int] = field(default_factory=lambda: dict.fromkeys(PRESTIGE_UPGRADES, 0))
 
     # Prestige
     prestige_level: int = 0
@@ -49,9 +54,9 @@ class GameState(ProductionMixin, EconomyMixin, PrestigeMixin, AchievementsMixin)
     playtime: float = 0
 
     # Achievements
-    achievements: Dict[str, bool] = field(default_factory=lambda: {k: False for k in ACHIEVEMENTS})
+    achievements: Dict[str, bool] = field(default_factory=lambda: dict.fromkeys(ACHIEVEMENTS, False))
     found_ore_types: set = field(default_factory=set)
-    artifacts: Dict[str, int] = field(default_factory=lambda: {k: 0 for k in ARTIFACTS})
+    artifacts: Dict[str, int] = field(default_factory=lambda: dict.fromkeys(ARTIFACTS, 0))
 
     # Interface preferences (loaded tolerantly from older saves)
     settings: Dict[str, Any] = field(default_factory=lambda: {
@@ -62,6 +67,7 @@ class GameState(ProductionMixin, EconomyMixin, PrestigeMixin, AchievementsMixin)
     total_clicks: int = 0
     blocks_mined: int = 0
     artifacts_found: int = 0
+    rare_blocks: int = 0
 
     def to_dict(self) -> Dict:
         data = asdict(self)

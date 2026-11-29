@@ -7,7 +7,7 @@ import os
 import select
 from typing import List
 
-from ..config import ACHIEVEMENTS, CONFIG, PRESTIGE_UPGRADES, UPGRADES
+from ..config import ACHIEVEMENTS, PRESTIGE_UPGRADES, UPGRADES
 from . import theme
 from .theme import AUTOSAVE_INTERVALS, SCREENS, THEME_LABELS, THEME_OVERRIDES, apply_theme
 
@@ -57,10 +57,9 @@ class InputMixin:
     def handle_key(self, key: str):
         key = key.lower()
 
-        if self.offline_summary_visible:
-            if key != "q":
-                self.offline_summary_visible = False
-                return
+        if self.offline_summary_visible and key != "q":
+            self.offline_summary_visible = False
+            return
 
         # Global keys
         if key == "q":

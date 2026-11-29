@@ -136,6 +136,6 @@ def test_deep_mining_reaches_higher_ores():
     s.depth = 3000  # deep enough for all ore types
     s.max_depth = 3000
     s.recalculate()
-    r = s.mine_blocks(20000, random.Random(15))
+    s.mine_blocks(20000, random.Random(15))
     # At depth 3000 the ore table weights include higher-tier ores
     assert s.credits > 0

@@ -15,12 +15,29 @@ from rich.table import Table
 from rich.text import Text
 
 from ..config import (
-    ACHIEVEMENTS, ARTIFACTS, CONFIG, ORES, PRESTIGE_UPGRADES, UPGRADES,
+    ACHIEVEMENTS,
+    ARTIFACTS,
+    CONFIG,
+    ORES,
+    PRESTIGE_UPGRADES,
+    UPGRADES,
 )
 from . import theme
 from .theme import (
-    ASCII_GLYPHS, Dyn, P, SCREENS, SCREEN_LABELS, THEME_LABELS, ascii_text,
-    bar, card, crop_tables, glyph, gradient, kv_table, mix, sparkline,
+    SCREEN_LABELS,
+    SCREENS,
+    THEME_LABELS,
+    Dyn,
+    P,
+    ascii_text,
+    bar,
+    card,
+    crop_tables,
+    glyph,
+    gradient,
+    kv_table,
+    mix,
+    sparkline,
 )
 
 
@@ -83,7 +100,7 @@ class ScreensMixin:
                 labels = {"main": "M", "upgrades": "U", "prestige": "P",
                           "achievements": "A", "stats": "S", "settings": "Cfg"}
             text = Text(no_wrap=True, overflow="crop" if theme.ASCII_MODE else "ellipsis")
-            for i, (k, name, scr) in enumerate(tabs):
+            for i, (k, _name, scr) in enumerate(tabs):
                 if i:
                     text.append(" " if tiny else glyph(" · ", " | "), P["dim"])
                 style = Style(color=P["bg"], bgcolor=P["cyan"], bold=True) if scr == self.current_screen else P["dim"]
@@ -292,6 +309,7 @@ class ScreensMixin:
         ])
         mining = kv_table([
             ("blocks mined", f"{st.blocks_mined:,}"),
+            ("rare blocks", f"{st.rare_blocks:,}"),
             ("artifacts", f"{st.artifacts_found:,}"),
             ("ore types", f"{len(st.found_ore_types)}/{len(ORES)}"),
             ("max depth", f"{st.max_depth:,.0f}m"),
@@ -299,6 +317,7 @@ class ScreensMixin:
         power = kv_table([
             ("hash power", f"{self.format_number(st.hash_power)} H/s"),
             ("efficiency", f"{st.efficiency:.2f}x"),
+            ("ore value", f"{st.calculate_value_mult():.2f}x"),
             ("rare chance", f"{st.rare_chance * 100:.2f}%"),
         ])
         artifact_rows = [(data["name"], f"x{st.artifacts.get(key, 0)}{glyph(' — ', ' - ')}{data['desc']}")

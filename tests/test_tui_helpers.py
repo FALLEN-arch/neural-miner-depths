@@ -11,9 +11,11 @@ import neural_miner.tui.theme as tui
 from neural_miner.tui.game import MinerGame
 from neural_miner.tui.input import parse_keys
 from neural_miner.tui.theme import (
-    ASCII_GLYPHS, ascii_text, color_capability, glyph,
+    ASCII_GLYPHS,
+    ascii_text,
+    color_capability,
+    glyph,
 )
-
 
 # ─── key parsing ───
 

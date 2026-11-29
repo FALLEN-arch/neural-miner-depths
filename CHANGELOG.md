@@ -15,6 +15,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `cli.py`: removed redundant `Path()` wrapper (`SAVE_PATH` is already a `pathlib.Path`)
 - `docs/research/README.md`: removed placeholder date and missing `HANDOFF.md` reference
 
+## [1.2.0]
+
+### Added
+- New ore layer: Omega Lattice (exotic rarity) from 5,000m depth
+- Two new upgrades: Value Amplifier (+15% ore value per level) and Overclock Module (+25% auto-miner speed per level)
+- New prestige upgrade: Momentum (+20% depth progress per level)
+- New artifact: Resonant Geode (+15% depth progress each, max 10)
+- Four new achievements: Trench Walker (5,000m), Relic Hunter (25 artifacts), Cycle Master (5 prestiges), Credit Singularity (1B lifetime credits)
+- Rare blocks mined are now tracked and shown on the Stats screen
+- Ore value multiplier shown on the Stats screen
+- Ore-layer discovery log messages when crossing each ore's depth threshold
+- Headless balance simulator (`tools/simulate.py`) used to verify economy pacing
+- Ruff lint configuration and a lint job in CI
+
+### Fixed
+- Crash when mining below 5,000m with the Omega Lattice ore configured: the ore weight table had no entry for the new "exotic" rarity
+
 ## [1.0.0]
 
 ### Added

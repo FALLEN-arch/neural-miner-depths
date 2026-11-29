@@ -36,10 +36,17 @@ class EconomyMixin:
         return min(chance, CONFIG["max_rare_chance"])
 
     def calculate_auto_speed(self) -> float:
-        return self.upgrades.get("auto_mine", 0) * CONFIG["auto_base_rate"] * self.hash_power
+        rate = self.upgrades.get("auto_mine", 0) * CONFIG["auto_base_rate"] * self.hash_power
+        return rate * (1 + self.upgrades.get("overclock", 0) * 0.25)
 
     def calculate_depth_bonus(self) -> float:
-        return 1 + self.upgrades.get("cooling", 0) * CONFIG["cooling_depth_bonus"]
+        bonus = 1 + self.upgrades.get("cooling", 0) * CONFIG["cooling_depth_bonus"]
+        bonus *= 1 + self.prestige_upgrades.get("momentum", 0) * 0.20
+        bonus *= 1 + min(self.artifacts.get("resonant_geode", 0), CONFIG["artifact_max_stacks"]) * CONFIG["artifact_effects"]["resonant_geode"]
+        return bonus
+
+    def calculate_value_mult(self) -> float:
+        return 1 + self.upgrades.get("value_amplifier", 0) * 0.15
 
     @staticmethod
     def expected_roll(value: float, rng=None, minimum: int = 0) -> int:

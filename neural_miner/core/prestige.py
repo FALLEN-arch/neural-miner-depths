@@ -33,9 +33,9 @@ class PrestigeMixin:
         self.hash_power = 1.0
         self.efficiency = 1.0
         self.rare_chance = 0.01
-        self.upgrades = {k: 0 for k in UPGRADES}
-        self.ores = {k: 0 for k in ORES}
-        self.artifacts = {k: 0 for k in ARTIFACTS}
+        self.upgrades = dict.fromkeys(UPGRADES, 0)
+        self.ores = dict.fromkeys(ORES, 0)
+        self.artifacts = dict.fromkeys(ARTIFACTS, 0)
         self.auto_mine_rate = 0.0
         self.auto_block_remainder = 0.0
         self.session_start = time.time()

@@ -4,6 +4,7 @@
 """MinerGame: lifecycle, run loop, and the combined TUI mixins."""
 
 import atexit
+import contextlib
 import math
 import os
 import queue
@@ -22,15 +23,18 @@ from rich.console import Console
 from rich.live import Live
 
 from ..config import ACHIEVEMENTS, ARTIFACTS, CONFIG, ORES
-from ..save import SAVE_PATH, load_state, save_state
 from ..core.state import GameState
+from ..save import SAVE_PATH, load_state, save_state
 from . import theme
 from .input import InputMixin
 from .layout import LayoutMixin
 from .screens import ScreensMixin
 from .shaft import ShaftMixin
 from .theme import (
-    ASCII_OVERRIDE, THEME_OVERRIDES, apply_theme, make_console,
+    ASCII_OVERRIDE,
+    THEME_OVERRIDES,
+    apply_theme,
+    make_console,
 )
 
 
@@ -99,10 +103,8 @@ class MinerGame(ScreensMixin, LayoutMixin, ShaftMixin, InputMixin):
     def _restore_resize_handler(self):
         previous = getattr(self, "_previous_winch", None)
         if previous is not None and hasattr(signal, "SIGWINCH"):
-            try:
+            with contextlib.suppress(OSError, ValueError):
                 signal.signal(signal.SIGWINCH, previous)
-            except (OSError, ValueError):
-                pass
         self._previous_winch = None
 
     def _restore_terminal(self):
@@ -110,10 +112,8 @@ class MinerGame(ScreensMixin, LayoutMixin, ShaftMixin, InputMixin):
         self.running = False
         self._restore_resize_handler()
         if self._terminal_fd is not None and self._old_term is not None:
-            try:
+            with contextlib.suppress(OSError, termios.error):
                 termios.tcsetattr(self._terminal_fd, termios.TCSADRAIN, self._old_term)
-            except (OSError, termios.error):
-                pass
             self._terminal_fd = None
             self._old_term = None
 
@@ -245,8 +245,9 @@ class MinerGame(ScreensMixin, LayoutMixin, ShaftMixin, InputMixin):
         for ach in self.state.check_achievements():
             self.add_message(f"[bold yellow]★ ACHIEVEMENT UNLOCKED: {ACHIEVEMENTS[ach]['name']}![/] [green]+${ACHIEVEMENTS[ach]['reward']:,}[/]")
             self.queue_toast(f"{ACHIEVEMENTS[ach]['name']} +${ACHIEVEMENTS[ach]['reward']:,}")
-        if prev_max < 100 <= self.state.max_depth:
-            self.add_message("[cyan]Milestone: Reached 100m depth![/]")
+        for ore in ORES.values():
+            if prev_max < ore["depth"] <= self.state.max_depth and ore["depth"] > 0:
+                self.add_message(f"[bold {ore['color']}]Layer discovered: {ore['name']}![/]")
         if prev_max < CONFIG["prestige_depth"] <= self.state.max_depth:
             self.add_message(f"[bold magenta]Milestone: Reached {CONFIG['prestige_depth']}m! Prestige available![/]")
 

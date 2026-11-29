@@ -24,7 +24,7 @@ Neural Miner: Depths is a single-player terminal idle mining game. Mine blocks m
 ## Features
 
 - **Mining** — manual and automatic block production with diminishing remainders
-- **Upgrades** — drill power, auto-mining, and credit multipliers
+- **Upgrades** — drill power, auto-mining, ore value, and credit multipliers
 - **Prestige** — reset for prestige points and permanent bonuses
 - **Achievements** — unlock milestones for credit rewards
 - **Artifacts** — find and collect production-boosting items
@@ -176,6 +176,18 @@ Run the test suite:
 python -m pytest tests/ -q
 ```
 
+Lint:
+
+```sh
+python -m ruff check neural_miner tools tests
+```
+
+Simulate long sessions headlessly to sanity-check economy pacing (not part of the game):
+
+```sh
+python tools/simulate.py --runs 10 --hours 48
+```
+
 ### Package layout
 
 ```text
@@ -201,6 +213,8 @@ neural-miner-depths/
 │       ├── screens.py     # all render_* methods
 │       ├── shaft.py       # mine shaft renderer
 │       └── theme.py       # palette, ASCII fallback
+├── tools/
+│   └── simulate.py        # headless balance simulator (development aid)
 └── tests/
     ├── conftest.py
     └── test_*.py          # pytest suite (economy, production, saves, TUI)
