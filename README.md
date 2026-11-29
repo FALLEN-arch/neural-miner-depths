@@ -1,6 +1,7 @@
 # Neural Miner: Depths
 
 [![Python](https://img.shields.io/badge/python-3.9+-blue?logo=python&logoColor=white)](https://www.python.org/)
+[![Vibe Coded](https://img.shields.io/badge/100%25-Vibe%20Coded-8A2BE2?style=for-the-badge)](https://github.com/FALLEN-arch/neural-miner-depths)
 
 A terminal idle mining game built with [Rich](https://github.com/Textualize/rich).
 
@@ -213,28 +214,21 @@ only module that imports Rich.
 
 ## License
 
-No `LICENSE` file is included in this repository. No license is granted;
-all rights are reserved by default.
+Neural Miner: Depths is licensed under the [GNU General Public License v3.0 or later](LICENSE).
 
-> **License under consideration:** The maintainer is evaluating **GPL-3.0-or-later**
-> so that the project and any distributed modifications remain open source.
-> See the [GPL-3.0-or-later evaluation](#gpl-30-or-later-evaluation) below for
-> implications and dependency compatibility. No `LICENSE` file will be added
-> until explicitly approved.
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 
-### GPL-3.0-or-later evaluation
+Copyright (C) 2026 FALLEN-arch
 
-**What it means.** GPL-3.0-or-later is a strong copyleft license. Anyone who
-distributes a modified version of Neural Miner must also make the complete
-source code of their modified version available under GPL-3.0-or-later. This
-ensures the game and all derivative works remain open source.
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
 
-**Third-party dependencies.** The only runtime dependency is `rich>=10.0`
-(MIT licensed), and the only dev dependency is `pytest>=7.0` (MIT licensed).
-Both MIT and GPL-3.0 are compatible: the libraries keep their own MIT terms,
-while the combined work (Neural Miner) would be distributed under GPL-3.0-or-later.
-There are no images, fonts, or other non-code assets in the repository.
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+[GNU General Public License](LICENSE) for more details.
 
-**No action taken.** No `LICENSE` file has been created or changed. The
-maintainer must explicitly approve GPL-3.0-or-later before a `LICENSE` file is
-added to the repository.
+You should have received a copy of the GNU General Public License
+along with this program.  If not, see <https://www.gnu.org/licenses/>.
