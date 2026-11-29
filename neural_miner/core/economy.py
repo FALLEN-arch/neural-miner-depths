@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Copyright (C) 2026 FALLEN-arch
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """Derived-stat formulas, sampling helpers, and upgrade purchases."""
 
 import math

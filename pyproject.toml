@@ -8,7 +8,7 @@ version = "1.0.0"
 description = "Neural Miner: Depths — a Rich-based terminal idle mining game"
 readme = "README.md"
 requires-python = ">=3.9"
-license = { text = "MIT" }
+license = { file = "LICENSE" }
 dependencies = ["rich>=10.0"]
 
 [project.optional-dependencies]

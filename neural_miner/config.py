@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Copyright (C) 2026 FALLEN-arch
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """All balance, offline, and save tunables for Neural Miner.
 
 Rendering never mutates these values.

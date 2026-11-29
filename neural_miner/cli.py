@@ -1,9 +1,11 @@
+# SPDX-FileCopyrightText: Copyright (C) 2026 FALLEN-arch
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """Command-line entry point: argparse flags and game launch."""
 
 import argparse
 import sys
 import time
-from pathlib import Path
 
 from .save import SAVE_PATH
 from .tui.game import MinerGame
@@ -16,7 +18,7 @@ def main(argv=None):
                         help="start a new game; the existing save is kept as a .backup-<ts> file")
     args = parser.parse_args(argv)
     if args.reset:
-        save = Path(SAVE_PATH)
+        save = SAVE_PATH
         if save.exists():
             backup = save.with_name(f"{save.name}.backup-{int(time.time())}")
             try:

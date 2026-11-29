@@ -5,8 +5,6 @@
 
 A terminal idle mining game built with [Rich](https://github.com/Textualize/rich).
 
-Dig deeper, collect ore, buy upgrades, find artifacts, and prestige — all in your terminal. Pure single-player: no network, no crypto, no accounts.
-
 ## Table of Contents
 
 - [About](#about)
@@ -36,6 +34,8 @@ Neural Miner: Depths is a single-player terminal idle mining game. Mine blocks m
 
 - Python **3.9+**
 - [`rich`](https://pypi.org/project/rich/) — the only runtime dependency, declared in `pyproject.toml`
+
+> **Platform support:** The terminal input implementation relies on Unix-like terminal facilities (`termios`, `tty`, `select`). The game is tested and supported on Linux (Debian/Ubuntu, Arch, Fedora), macOS, and Termux (Android). Windows is not supported.
 
 ## Installation
 
@@ -164,23 +164,21 @@ Progress is stored at `~/.neural_miner_save.json`. Saves are written atomically 
 
 ## Development
 
+Install development dependencies:
+
+```sh
+python -m pip install ".[dev]"
+```
+
 Run the test suite:
 
 ```sh
-pip install pytest
 python -m pytest tests/ -q
-```
-
-Or install dev dependencies declared in `pyproject.toml`:
-
-```sh
-pip install -e ".[dev]"
-pytest
 ```
 
 ### Package layout
 
-```
+```text
 neural-miner-depths/
 ├── neural_miner/
 │   ├── __init__.py        # exports version

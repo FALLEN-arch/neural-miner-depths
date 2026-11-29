@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Copyright (C) 2026 FALLEN-arch
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """Atomic save/load with versioning, corrupt-file backup, and legacy migration."""
 
 import json
