@@ -247,3 +247,44 @@ def test_toast_label_defaults_to_achievement():
     g = _game()
     g.queue_toast("Master Miner +$5,000")
     assert g.current_toast()["label"] == "Achievement"
+
+
+# ── 1.2.2: sticky selection + m mines anywhere ──
+
+def test_selection_sticky_across_screens():
+    g = _game()
+    g.handle_key("2")  # upgrades
+    for _ in range(6):
+        g.handle_key("j")  # move selection down 6
+    assert g.selected_index == 6
+    g.handle_key("3")  # prestige, first visit starts at 0
+    assert g.selected_index == 0
+    for _ in range(2):
+        g.handle_key("j")
+    assert g.selected_index == 2
+    g.handle_key("2")
+    assert g.selected_index == 6  # upgrades position remembered
+    g.handle_key("3")
+    assert g.selected_index == 2  # prestige position remembered too
+
+
+def test_selection_clamped_to_screen_rows():
+    g = _game()
+    g._selections = {"settings": 10}  # stale remembered position (e.g. content shrank)
+    g.handle_key("6")  # switch to settings, 3 rows
+    assert g.selected_index == 2  # clamped to last row, never out of range
+
+
+def test_m_mines_from_any_screen():
+    g = _game()
+    g.handle_key("5")  # stats screen
+    g.handle_key("m")
+    assert g.state.total_clicks == 1
+    assert g.state.blocks_mined >= 1
+
+
+def test_space_still_screen_local():
+    g = _game()
+    g.handle_key("5")  # stats
+    g.handle_key(" ")
+    assert g.state.total_clicks == 0  # space must not mine off the Mine screen

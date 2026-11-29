@@ -51,8 +51,27 @@ def parse_keys(data: bytes) -> List[str]:
 
 
 # ─── Input Handling ───
+# Row counts per selectable screen, so a remembered selection can be clamped.
+SCREEN_ROWS = {
+    "upgrades": lambda: len(UPGRADES),
+    "prestige": lambda: len(PRESTIGE_UPGRADES),
+    "achievements": lambda: len(ACHIEVEMENTS),
+    "settings": lambda: 3,
+}
+
+
 class InputMixin:
     """Key handling and the background input thread. Mixed into MinerGame."""
+
+    def _switch_screen(self, screen: str):
+        """Switch screens, keeping one remembered selection position per screen."""
+        if not hasattr(self, "_selections"):
+            self._selections = {}
+        self._selections[self.current_screen] = self.selected_index
+        self.current_screen = screen
+        remembered = self._selections.get(screen, 0)
+        count = SCREEN_ROWS.get(screen, lambda: 0)()
+        self.selected_index = min(remembered, count - 1) if count else 0
 
     def handle_key(self, key: str):
         key = key.lower()
@@ -74,14 +93,15 @@ class InputMixin:
         if key in ("tab", "backtab"):
             screens = list(screen_keys.values())
             direction = -1 if key == "backtab" else 1
-            self.current_screen = screens[(screens.index(self.current_screen) + direction) % len(screens)]
-            self.selected_index = 0
+            self._switch_screen(screens[(screens.index(self.current_screen) + direction) % len(screens)])
             return
         if key in screen_keys:
-            self.current_screen = screen_keys[key]
-            self.selected_index = 0
+            self._switch_screen(screen_keys[key])
             return
-        if key in (" ", "space", "enter", "m") and self.current_screen == "main":
+        if key == "m":  # mine from any screen
+            self.mine_click()
+            return
+        if key in (" ", "space", "enter") and self.current_screen == "main":
             self.mine_click()
             return
 

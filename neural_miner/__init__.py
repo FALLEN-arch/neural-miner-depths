@@ -3,7 +3,7 @@
 
 """Neural Miner: Depths — a terminal idle mining game."""
 
-VERSION = "1.2.1"
+VERSION = "1.2.2"
 __version__ = VERSION
 
 __all__ = ["VERSION", "__version__"]

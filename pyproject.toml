@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "neural-miner"
-version = "1.2.1"
+version = "1.2.2"
 description = "Neural Miner: Depths — a Rich-based terminal idle mining game"
 readme = "README.md"
 requires-python = ">=3.9"

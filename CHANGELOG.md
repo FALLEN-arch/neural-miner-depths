@@ -15,6 +15,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `cli.py`: removed redundant `Path()` wrapper (`SAVE_PATH` is already a `pathlib.Path`)
 - `docs/research/README.md`: removed placeholder date and missing `HANDOFF.md` reference
 
+## [1.2.2]
+
+### Changed
+- Screen selection is now remembered per screen and clamped to the row count, instead of resetting to the top on every switch
+- `m` mines from any screen; `space`/`enter` remain screen-local
+
 ## [1.2.1]
 
 ### Fixed
